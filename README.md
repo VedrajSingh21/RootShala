@@ -14,13 +14,14 @@ You can test the Role-Based Access Control (RBAC) and role-specific dashboards u
 
 | Role | Staff ID (Username) | Password |
 | :--- | :--- | :--- |
-| **Super Admin** | `EMP-739` | `vikram@739` |
 | **Principal** | `EMP-902` | `anjali@902` |
 | **IT Support** | `IT-999` | `admin@999` |
 | **Class Teacher** | `TCH-202` | `priya@202` |
 | **Subject Teacher** | `TCH-105` | `karan@105` |
 | **Accountant** | `ACT-511` | `rahul@511` |
 | **Receptionist** | `REC-114` | `sneha@114` |
+
+*(Note: Super Admin credentials are restricted to the project owner and are not listed publicly.)*
 
 *(Note: Navigate to `/init-db` in your browser first if the database needs to be initialized).*
 
