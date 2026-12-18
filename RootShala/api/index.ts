@@ -2,7 +2,6 @@ import express from "express";
 import path from "path";
 import { GoogleGenAI } from "@google/genai";
 import { initializeApp, cert } from "firebase-admin/app";
-import { getAuth } from "firebase-admin/auth";
 import { getDatabase, ServerValue } from "firebase-admin/database";
 import fs from "fs";
 import bcrypt from "bcryptjs";
@@ -60,6 +59,7 @@ async function generateGeminiContent(params: any): Promise<any> {
 
 // Initialize Firebase Admin
 let db: any = null;
+let adminServiceAccount: { client_email?: string; private_key?: string } | null = null;
 try {
   let serviceAccount;
   if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
@@ -80,6 +80,7 @@ try {
   }
 
   if (serviceAccount) {
+    adminServiceAccount = serviceAccount;
     initializeApp({
       credential: cert(serviceAccount),
       databaseURL: "https://eduone-2047-default-rtdb.firebaseio.com"
@@ -119,6 +120,33 @@ function toSafeUser(userData: any, includeResetFlag = false) {
     base.mustResetPassword = Boolean(userData.mustResetPassword);
   }
   return base;
+}
+
+function createFirebaseCustomToken(uid: string, claims: Record<string, any> = {}): string {
+  if (!adminServiceAccount?.client_email || !adminServiceAccount?.private_key) {
+    throw new Error("Service account credentials unavailable for custom token signing.");
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (obj: Record<string, any>) =>
+    Buffer.from(JSON.stringify(obj)).toString("base64url");
+
+  const header = encode({ alg: "RS256", typ: "JWT" });
+  const payload = encode({
+    iss: adminServiceAccount.client_email,
+    sub: adminServiceAccount.client_email,
+    aud: "https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit",
+    iat: now,
+    exp: now + 3600,
+    uid,
+    claims
+  });
+  const signingInput = `${header}.${payload}`;
+  const signature = crypto
+    .createSign("RSA-SHA256")
+    .update(signingInput)
+    .sign(adminServiceAccount.private_key, "base64url");
+
+  return `${signingInput}.${signature}`;
 }
 
 // 1. Health check
@@ -185,7 +213,7 @@ app.post("/api/auth/login", async (req, res) => {
       createdAt: ServerValue.TIMESTAMP
     });
 
-    const firebaseToken = await getAuth().createCustomToken(userData.id, {
+    const firebaseToken = createFirebaseCustomToken(userData.id, {
       role: userData.role
     });
 
