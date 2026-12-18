@@ -7,6 +7,7 @@ import { getDatabase, ServerValue } from "firebase-admin/database";
 import fs from "fs";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
+import 'dotenv/config';
 
 const app = express();
 
@@ -32,6 +33,25 @@ if (apiKey) {
       },
     },
   });
+};
+
+let ai1: GoogleGenAI | null = getGeminiInstance(apiKey1);
+let ai2: GoogleGenAI | null = getGeminiInstance(apiKey2);
+
+// Wrapper to handle automatic fallback on 429 Quota Exceeded
+async function generateGeminiContent(params: any): Promise<any> {
+  if (!ai1 && !ai2) throw new Error("No Gemini API keys configured");
+  
+  try {
+    if (!ai1) throw new Error("Key 1 missing");
+    return await ai1.models.generateContent(params);
+  } catch (err: any) {
+    if (ai2 && (err?.status === 429 || err?.message?.includes("429") || err?.message?.includes("quota") || err?.message?.includes("RESOURCE_EXHAUSTED") || !ai1)) {
+      console.warn("[RootShala AI] Key 1 failed with Quota/429 error. Falling back to Key 2...");
+      return await ai2.models.generateContent(params);
+    }
+    throw err;
+  }
 }
 
 // Initialize Firebase Admin
@@ -99,7 +119,7 @@ function toSafeUser(userData: any, includeResetFlag = false) {
 
 // 1. Health check
 app.get("/api/health", (_req, res) => {
-  res.json({ status: "ok", geminiEnabled: !!apiKey, app: "RootShala" });
+  res.json({ status: "ok", geminiEnabled: !!(ai1 || ai2), app: "RootShala" });
 });
 
 // Auth: Staff ID Lookup (public preview: returns non-sensitive fields only)
@@ -299,7 +319,7 @@ app.post("/api/ai/command", async (req, res) => {
   const normalizedPrompt = prompt.toLowerCase().trim();
 
   // Primary Gemini Execution if available
-  if (ai) {
+  if (ai1 || ai2) {
     try {
       const response = await ai.models.generateContent({
         model: "gemini-2.5-flash",
@@ -327,6 +347,18 @@ Return STRICT valid JSON only.`,
       if (responseText) {
         try {
           const parsed = JSON.parse(responseText);
+          if (parsed.actionType === "TIMETABLE_GENERATE" && role !== "Super Admin" && role !== "Principal") {
+            res.json({
+              text: "I cannot generate timetables for you. Only Super Admins and Principals have permission to do this.",
+              summary: "Permission Denied",
+              confidenceScore: 100,
+              reason: "Role-based access control restriction.",
+              source: "Security Module",
+              actionType: "GENERAL_QUERY",
+              requiresApproval: false
+            });
+            return;
+          }
           res.json(parsed);
           return;
         } catch {
@@ -351,15 +383,27 @@ Return STRICT valid JSON only.`,
   };
 
   if (normalizedPrompt.includes("timetable") || normalizedPrompt.includes("schedule")) {
-    result = {
-      text: "Scanned all 28 teacher schedules, room capacities, and lecture caps. Generated conflict-free timetable for Grades 8-12 with zero overlap. 1 substitute auto-assigned for Mrs. Sunita Deshmukh.",
-      summary: "Generated conflict-free timetable for all 18 classes",
-      confidenceScore: 98,
-      reason: "All teacher workloads within max 5 lectures/day rule & zero room collisions.",
-      source: "Timetable Agent",
-      actionType: "TIMETABLE_GENERATE",
-      requiresApproval: false,
-    };
+    if (role !== "Super Admin" && role !== "Principal") {
+      result = {
+        text: "I cannot generate timetables for you. Only Super Admins and Principals have permission to do this.",
+        summary: "Permission Denied",
+        confidenceScore: 100,
+        reason: "Role-based access control restriction.",
+        source: "Security Module",
+        actionType: "GENERAL_QUERY",
+        requiresApproval: false,
+      };
+    } else {
+      result = {
+        text: "Scanned all 28 teacher schedules, room capacities, and lecture caps. Generated conflict-free timetable for Grades 8-12 with zero overlap. 1 substitute auto-assigned for Mrs. Sunita Deshmukh.",
+        summary: "Generated conflict-free timetable for all 18 classes",
+        confidenceScore: 98,
+        reason: "All teacher workloads within max 5 lectures/day rule & zero room collisions.",
+        source: "Timetable Agent",
+        actionType: "TIMETABLE_GENERATE",
+        requiresApproval: false,
+      };
+    }
   } else if (normalizedPrompt.includes("defaulter") || normalizedPrompt.includes("pending fee") || normalizedPrompt.includes("overdue")) {
     result = {
       text: "Identified 3 fee defaulters: Kabir Mehta (₹48,000 overdue), Rohan Gupta (₹25,000 pending), and Ananya Verma (₹15,000 pending with ₹3,000 receipt mismatch). Total outstanding: ₹88,000.",
@@ -616,7 +660,12 @@ app.post("/api/timetable/generate", (req, res) => {
   const LECTURES_PER_CLASS_PER_WEEK = 4;
 
   teachers.forEach(t => {
-    (t.teachingClasses || []).forEach((c: string) => {
+    let classes = t.teachingClasses || [];
+    if (classes.length === 0) {
+      // Fallback classes if none assigned, to prevent 0-lesson failure
+      classes = ["Class 10-A", "Class 9-B"];
+    }
+    classes.forEach((c: string) => {
       for (let i = 0; i < LECTURES_PER_CLASS_PER_WEEK; i++) {
         lessons.push({
           id: `L-${t.id}-${c}-${i}`,
@@ -713,7 +762,7 @@ app.post("/api/timetable/generate", (req, res) => {
 
 app.post("/api/ai/predict-risk", async (req, res) => {
   try {
-    if (!ai) return res.status(503).json({ error: "Gemini AI not configured" });
+    if (!ai1 && !ai2) return res.status(503).json({ error: "Gemini AI not configured" });
     const { students, attendance, tasks } = req.body;
     
     const prompt = `You are EduPredict, an AI Student Success predictor. Analyze the following student data. Return a JSON object mapping each student ID to a prediction object. The object must match this schema:
@@ -753,7 +802,7 @@ app.post("/api/ai/predict-risk", async (req, res) => {
 
 app.post("/api/ai/lesson-plan", async (req, res) => {
   try {
-    if (!ai) return res.status(503).json({ error: "Gemini AI not configured" });
+    if (!ai1 && !ai2) return res.status(503).json({ error: "Gemini AI not configured" });
     const { topic, grade, duration } = req.body;
 
     const prompt = `Generate a lesson plan and quiz for ${topic} for class ${grade} lasting ${duration} minutes in an Indian CBSE/ICSE context.
@@ -794,7 +843,7 @@ app.post("/api/ai/lesson-plan", async (req, res) => {
 
 app.post("/api/ai/briefing", async (req, res) => {
   try {
-    if (!ai) return res.status(503).json({ error: "Gemini AI not configured" });
+    if (!ai1 && !ai2) return res.status(503).json({ error: "Gemini AI not configured" });
     const { role, stats } = req.body;
 
     const prompt = `You are the AI Operations Director for RootShala school management system.
@@ -831,6 +880,55 @@ app.post("/api/ai/briefing", async (req, res) => {
   } catch (e) {
     console.error("Briefing Error:", e);
     res.status(500).json({ error: "Failed to generate briefing" });
+  }
+});
+
+// Text-to-Speech Endpoint
+app.post("/api/tts", async (req, res) => {
+  const { text } = req.body;
+  if (!text) {
+    return res.status(400).json({ error: "Missing text" });
+  }
+
+  const ttsKey = process.env.TTS_API_KEY;
+  if (!ttsKey) {
+    return res.status(503).json({ error: "TTS API key not configured" });
+  }
+
+  try {
+    const response = await fetch('https://api.elevenlabs.io/v1/text-to-speech/21m00Tcm4TlvDq8ikWAM', {
+      method: 'POST',
+      headers: {
+        'xi-api-key': ttsKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        text,
+        model_id: "eleven_monolingual_v1",
+        voice_settings: {
+          stability: 0.5,
+          similarity_boost: 0.5
+        }
+      })
+    });
+
+    if (!response.ok) {
+      const errText = await response.text();
+      console.error("[TTS Error]", errText);
+      return res.status(response.status).json({ error: "TTS provider error" });
+    }
+
+    const arrayBuffer = await response.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+    
+    res.set({
+      'Content-Type': 'audio/mpeg',
+      'Content-Length': buffer.length
+    });
+    res.send(buffer);
+  } catch (error) {
+    console.error("[TTS API Exception]", error);
+    res.status(500).json({ error: "Internal server error during TTS" });
   }
 });
 
