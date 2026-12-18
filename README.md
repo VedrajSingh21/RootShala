@@ -1,7 +1,7 @@
 # RootShala AI
 
 <div align="center">
-  <img src="https://images.unsplash.com/photo-1509062522246-3755977927d7?auto=format&fit=crop&q=80&w=1200&h=400" alt="RootShala Banner" width="100%" />
+  <img src="RootShala/public/banner.jpg" alt="RootShala Banner" width="100%" />
 </div>
 
 **RootShala** is a next-generation Educational ERP (Enterprise Resource Planning) and school management dashboard designed for the future of education. It leverages automation, generative AI, and collaborative tools to streamline school operations, from fee reconciliation to intelligent timetable generation.
