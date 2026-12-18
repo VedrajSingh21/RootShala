@@ -8,8 +8,7 @@ coverage/
 !.env.example
 
 .vercel
+*-firebase-adminsdk-*.json
 eduone-2047-firebase-adminsdk-fbsvc-3a3f4a42f2.json
 playwright-report/
 test-results/
-.vercel
-.env*

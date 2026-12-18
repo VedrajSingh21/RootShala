@@ -6,6 +6,8 @@
 
 **RootShala** is a next-generation Educational ERP (Enterprise Resource Planning) and school management dashboard designed for the future of education. It leverages automation, generative AI, and collaborative tools to streamline school operations, from fee reconciliation to intelligent timetable generation.
 
+> **Live Demo:** [https://root-shala.vercel.app](https://root-shala.vercel.app)
+
 ## 🔐 Demo Login Credentials
 
 You can test the Role-Based Access Control (RBAC) and role-specific dashboards using the following pre-configured demo accounts. 
@@ -24,7 +26,7 @@ You can test the Role-Based Access Control (RBAC) and role-specific dashboards u
 
 ## 🤖 AI-Powered Features
 
-RootShala integrates **Google Gemini 1.5** to automate heavy administrative workflows:
+RootShala integrates **Google Gemini 2.5 Flash** (`@google/genai`) to automate heavy administrative workflows:
 
 - **AI Command Center**: A natural language chatbot available to all staff. Users can type commands like *"Show me absent teachers today"* or *"Send fee reminders to defaulters"* and the AI will execute the complex backend operations automatically.
 - **Smart OCR Document Processing**: Simply upload a photo of a handwritten Admission Form, ID card, or Bank Fee Receipt. The Gemini Vision API will instantly read the document, extract the structured data, and flag mismatches without any manual data entry.
@@ -82,8 +84,8 @@ RootShala is a monolithic ERP packed with features tailored for modern school ad
 ## 🚀 Getting Started
 
 ### Prerequisites
-- [Node.js](https://nodejs.org/) (v18 or higher recommended)
-- A Firebase Project (with Realtime Database enabled)
+- [Node.js](https://nodejs.org/) (v20+ / v22.x recommended)
+- A Firebase Project (with Realtime Database & Authentication enabled)
 - A Google Gemini API Key
 
 ### Installation
@@ -91,7 +93,7 @@ RootShala is a monolithic ERP packed with features tailored for modern school ad
 1. **Clone the repository:**
    ```bash
    git clone https://github.com/VedrajSingh21/RootShala.git
-   cd RootShala/EduOne-2047
+   cd RootShala/RootShala
    ```
 
 2. **Install dependencies:**
@@ -100,12 +102,14 @@ RootShala is a monolithic ERP packed with features tailored for modern school ad
    ```
 
 3. **Set up environment variables:**
-   Create a `.env` file in the `EduOne-2047` root and add your keys:
+   Copy `.env.example` to `.env` inside `RootShala/` and fill in your keys:
    ```env
-   VITE_GEMINI_API_KEY=your_key_here
-   VITE_GEMINI_API_KEY_2=your_fallback_key_here
+   GEMINI_API_KEY=your_gemini_api_key_here
+   GEMINI_API_KEY_2=your_optional_fallback_gemini_api_key
+   OCR_SPACE_API_KEY=your_ocr_space_api_key_here
+   FIREBASE_SERVICE_ACCOUNT_BASE64=your_base64_service_account_json
    ```
-   *(Configure your Firebase credentials in `src/lib/firebase.ts`)*
+   *(Configure your client Firebase config in `src/lib/firebase.ts`)*
 
 4. **Run the development server:**
    ```bash
