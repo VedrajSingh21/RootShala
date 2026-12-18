@@ -1,4 +1,4 @@
-import { initializeDatabase } from './src/lib/db-init';
+import { initializeDatabase } from '../src/lib/db-init';
 initializeDatabase().then(() => {
   console.log("DONE");
   process.exit(0);

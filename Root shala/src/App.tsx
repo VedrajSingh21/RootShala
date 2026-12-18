@@ -28,7 +28,8 @@ import { ClassesManagement } from './components/classes/ClassesManagement';
 import { NoticeBoard } from './components/notices/NoticeBoard';
 import { useFirebaseState } from './hooks/useFirebaseState';
 import { ref, set, update, push, get } from 'firebase/database';
-import { db } from './lib/firebase';
+import { signOut } from 'firebase/auth';
+import { db, auth } from './lib/firebase';
 import toast from 'react-hot-toast';
 
 import { Student, Teacher, FeeRecord, DocumentItem, TimetableSlot, EscalationItem, AIActionLog, SupplyItem, CollaborativeTask, AttendanceRecord, CurrentUser, Role } from './types';
@@ -544,33 +545,29 @@ function CoreApplication() {
     );
   }
 
+  const handleLoginSuccess = (user: CurrentUser) => {
+    setIsAuthenticated(true);
+    setCurrentRole(user.role);
+    setCurrentUser(user);
+    setActiveModule(getDefaultDashboard(user.role));
+  };
+
+  const handleLogout = () => {
+    localStorage.removeItem('sessionToken');
+    localStorage.removeItem('currentUser');
+    signOut(auth).catch(console.error);
+    setIsAuthenticated(false);
+    setCurrentUser(null);
+    setActiveModule('landing');
+  };
+
   if (activeModule === 'login') {
-    return (
-      <LoginForm
-        prefillId={loginPrefillId}
-        onLogin={(user) => {
-          setIsAuthenticated(true);
-          setCurrentRole(user.role);
-          setCurrentUser(user);
-          setActiveModule(getDefaultDashboard(user.role));
-        }}
-      />
-    );
+    return <LoginForm prefillId={loginPrefillId} onLogin={handleLoginSuccess} />;
   }
 
   // Catch-all route protection for any authenticated routes
   if (!isAuthenticated) {
-    return (
-      <LoginForm
-        prefillId={loginPrefillId}
-        onLogin={(user) => {
-          setIsAuthenticated(true);
-          setCurrentRole(user.role);
-          setCurrentUser(user);
-          setActiveModule(getDefaultDashboard(user.role));
-        }}
-      />
-    );
+    return <LoginForm prefillId={loginPrefillId} onLogin={handleLoginSuccess} />;
   }
 
   return (
@@ -599,13 +596,7 @@ function CoreApplication() {
           activeModule={activeModule}
           onSelectModule={setActiveModule}
           currentUser={currentUser}
-          onLogout={() => {
-            localStorage.removeItem('sessionToken');
-            localStorage.removeItem('currentUser');
-            setIsAuthenticated(false);
-            setCurrentUser(null);
-            setActiveModule('landing');
-          }}
+          onLogout={handleLogout}
           unresolvedEscalationsCount={unresolvedEscalationsCount}
           onOpenCommandCenter={handleOpenCommandCenter}
           easyMode={easyMode}

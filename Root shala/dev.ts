@@ -22,7 +22,7 @@ async function startDevServer() {
   }
 
   app.listen(PORT, "0.0.0.0", () => {
-    console.log(`[EduOne 2047] Server running on http://localhost:${PORT}`);
+    console.log(`[RootShala] Server running on http://localhost:${PORT}`);
   });
 }
 

@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Role, CurrentUser } from '../../types';
 import { ShieldCheck, User, Lock, LogIn, ArrowLeft, Eye, EyeOff } from 'lucide-react';
-import { ref, get, child } from 'firebase/database';
-import { db } from '../../lib/firebase';
+import { signInWithCustomToken } from 'firebase/auth';
+import { auth } from '../../lib/firebase';
 import { useNavigate } from 'react-router-dom';
 
 interface LoginFormProps {
@@ -21,6 +21,8 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onLogin, prefillId }) => {
   const [isDetecting, setIsDetecting] = useState(false);
 
   useEffect(() => {
+    const controller = new AbortController();
+
     const checkUser = async () => {
       const id = staffId.trim();
       if (id.length < 4) {
@@ -30,29 +32,38 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onLogin, prefillId }) => {
 
       setIsDetecting(true);
       try {
-        const dbRef = ref(db);
-        const snapshot = await get(child(dbRef, `users/${id}`));
-        
-        if (snapshot.exists()) {
-          const userData = snapshot.val();
+        const res = await fetch(`/api/auth/lookup/${encodeURIComponent(id)}`, {
+          signal: controller.signal
+        });
+        if (!res.ok) {
+          setDetectedUser(null);
+          return;
+        }
+        const data = await res.json();
+        if (data.found && data.user) {
           setDetectedUser({
-            id: userData.id,
-            name: userData.name,
-            role: userData.role as Role,
-            class_id: userData.class_id
+            id: data.user.id,
+            name: data.user.name,
+            role: data.user.role as Role,
+            class_id: data.user.class_id
           });
         } else {
           setDetectedUser(null);
         }
-      } catch (err) {
-        console.error(err);
+      } catch (err: any) {
+        if (err?.name !== 'AbortError') {
+          console.error(err);
+        }
       } finally {
         setIsDetecting(false);
       }
     };
 
-    const debounceTimer = setTimeout(checkUser, 500);
-    return () => clearTimeout(debounceTimer);
+    const debounceTimer = setTimeout(checkUser, 300);
+    return () => {
+      clearTimeout(debounceTimer);
+      controller.abort();
+    };
   }, [staffId]);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -85,6 +96,9 @@ export const LoginForm: React.FC<LoginFormProps> = ({ onLogin, prefillId }) => {
       }
       
       if (response.ok && data.success) {
+        if (data.firebaseToken) {
+          await signInWithCustomToken(auth, data.firebaseToken);
+        }
         // Save session token for API usage (e.g. Super Admin dashboard)
         // Purposely NOT saving currentUser in localStorage to force re-login on page refresh.
         localStorage.setItem('sessionToken', data.token);

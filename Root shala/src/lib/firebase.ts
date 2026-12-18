@@ -13,19 +13,8 @@ const firebaseConfig = {
   databaseURL: "https://eduone-2047-default-rtdb.firebaseio.com"
 };
 
-// Initialize Firebase
 const app = initializeApp(firebaseConfig);
-
-// Initialize Realtime Database and Auth
 const db = getDatabase(app);
 const auth = getAuth(app);
 
 export { app, db, auth };
-
-if (typeof window !== 'undefined') {
-  (window as any).db = db;
-  import('firebase/database').then((mod) => {
-    (window as any).firebaseSet = mod.set;
-    (window as any).firebaseRef = mod.ref;
-  });
-}

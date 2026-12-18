@@ -1,6 +1,58 @@
 {
   "rules": {
-    ".read": "auth != null",
-    ".write": "auth != null"
+    "users": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
+      }
+    },
+    "sessions": {
+      ".read": false,
+      ".write": false
+    },
+    "students": {
+      ".read": "auth != null && auth.token.role != null",
+      ".write": "auth != null && auth.token.role != null"
+    },
+    "teachers": {
+      ".read": "auth != null && auth.token.role != null",
+      ".write": "auth != null && auth.token.role != null"
+    },
+    "fees": {
+      ".read": "auth != null && auth.token.role != null",
+      ".write": "auth != null && auth.token.role != null"
+    },
+    "documents": {
+      ".read": "auth != null && auth.token.role != null",
+      ".write": "auth != null && auth.token.role != null"
+    },
+    "timetable": {
+      ".read": "auth != null && auth.token.role != null",
+      ".write": "auth != null && auth.token.role != null"
+    },
+    "escalations": {
+      ".read": "auth != null && auth.token.role != null",
+      ".write": "auth != null && auth.token.role != null"
+    },
+    "ai_logs": {
+      ".read": "auth != null && auth.token.role != null",
+      ".write": "auth != null && auth.token.role != null"
+    },
+    "supplies": {
+      ".read": "auth != null && auth.token.role != null",
+      ".write": "auth != null && auth.token.role != null"
+    },
+    "tasks": {
+      ".read": "auth != null && auth.token.role != null",
+      ".write": "auth != null && auth.token.role != null"
+    },
+    "attendance": {
+      ".read": "auth != null && auth.token.role != null",
+      ".write": "auth != null && auth.token.role != null"
+    },
+    "settings": {
+      ".read": "auth != null && auth.token.role != null",
+      ".write": "auth != null && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')"
+    }
   }
 }

@@ -2,13 +2,13 @@ import express from "express";
 import path from "path";
 import { GoogleGenAI } from "@google/genai";
 import { initializeApp, cert } from "firebase-admin/app";
+import { getAuth } from "firebase-admin/auth";
 import { getDatabase, ServerValue } from "firebase-admin/database";
 import fs from "fs";
 import bcrypt from "bcryptjs";
 import crypto from "crypto";
 
 const app = express();
-const PORT = Number(process.env.PORT) || 5174;
 
 // Vercel serverless functions sometimes pre-parse req.body and consume the stream.
 // Calling express.json() again will cause the request to hang forever.
@@ -67,17 +67,70 @@ try {
   console.error("Firebase Admin SDK could not be initialized:", error);
 }
 
+// Helpers
+function requireDb(res: express.Response) {
+  if (!db) {
+    res.status(500).json({ error: "Firebase DB not initialized. Missing Service Account Key." });
+    return null;
+  }
+  return db;
+}
+
+async function verifyPassword(plain: string, stored?: string): Promise<boolean> {
+  if (!stored) return false;
+  if (stored.startsWith("$2b$")) {
+    return bcrypt.compare(plain, stored);
+  }
+  return plain === stored;
+}
+
+function toSafeUser(userData: any, includeResetFlag = false) {
+  const base: Record<string, any> = {
+    id: userData.id,
+    name: userData.name,
+    role: userData.role,
+    class_id: userData.class_id ?? null,
+  };
+  if (includeResetFlag) {
+    base.mustResetPassword = Boolean(userData.mustResetPassword);
+  }
+  return base;
+}
+
 // 1. Health check
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", geminiEnabled: !!apiKey, app: "RootShala" });
 });
 
-// Auth: Login
-app.post("/api/auth/login", async (req, res) => {
-  if (!db) {
-    res.status(500).json({ error: "Firebase DB not initialized. Missing Service Account Key on Vercel." });
+// Auth: Staff ID Lookup (public preview: returns non-sensitive fields only)
+app.get("/api/auth/lookup/:staffId", async (req, res) => {
+  const database = requireDb(res);
+  if (!database) return;
+
+  const staffId = req.params.staffId?.trim();
+  if (!staffId || staffId.length < 4 || /[.#$\[\]/]/.test(staffId)) {
+    res.json({ found: false });
     return;
   }
+
+  try {
+    const snapshot = await database.ref(`users/${staffId}`).once("value");
+    if (!snapshot.exists()) {
+      res.json({ found: false });
+      return;
+    }
+    res.json({ found: true, user: toSafeUser(snapshot.val()) });
+  } catch (error) {
+    console.error("Lookup error:", error);
+    res.status(500).json({ error: "Lookup failed" });
+  }
+});
+
+// Auth: Login
+app.post("/api/auth/login", async (req, res) => {
+  const database = requireDb(res);
+  if (!database) return;
+
   const { staffId, password } = req.body;
   if (!staffId || !password) {
     res.status(400).json({ error: "Missing staffId or password" });
@@ -85,8 +138,7 @@ app.post("/api/auth/login", async (req, res) => {
   }
 
   try {
-    const userRef = db.ref(`users/${staffId}`);
-    const snapshot = await userRef.once("value");
+    const snapshot = await database.ref(`users/${staffId}`).once("value");
     if (!snapshot.exists()) {
       console.log(`[Login] User ${staffId} not found in DB.`);
       res.status(401).json({ error: "Invalid credentials" });
@@ -94,15 +146,7 @@ app.post("/api/auth/login", async (req, res) => {
     }
 
     const userData = snapshot.val();
-    let isMatch = false;
-
-    if (userData.password && userData.password.startsWith('$2b$')) {
-      isMatch = await bcrypt.compare(password, userData.password);
-    } else {
-      // Fallback for un-migrated plain text passwords
-      isMatch = (password === userData.password);
-    }
-
+    const isMatch = await verifyPassword(password, userData.password);
     console.log(`[Login] User ${staffId} found. Password match: ${isMatch}`);
 
     if (!isMatch) {
@@ -110,23 +154,23 @@ app.post("/api/auth/login", async (req, res) => {
       return;
     }
 
-    // Generate Session Token
     const sessionToken = crypto.randomUUID();
-    await db.ref(`sessions/${sessionToken}`).set({
+    await database.ref(`sessions/${sessionToken}`).set({
       staffId: userData.id,
       role: userData.role,
       createdAt: ServerValue.TIMESTAMP
     });
 
-    const safeUser = {
-      id: userData.id,
-      name: userData.name,
-      role: userData.role,
-      class_id: userData.class_id,
-      mustResetPassword: userData.mustResetPassword || false
-    };
+    const firebaseToken = await getAuth().createCustomToken(userData.id, {
+      role: userData.role
+    });
 
-    res.json({ success: true, user: safeUser, token: sessionToken });
+    res.json({
+      success: true,
+      user: toSafeUser(userData, true),
+      token: sessionToken,
+      firebaseToken
+    });
   } catch (error) {
     console.error("Login error:", error);
     res.status(500).json({ error: "Internal server error" });
@@ -135,10 +179,8 @@ app.post("/api/auth/login", async (req, res) => {
 
 // Auth: Register (Guarded)
 app.post("/api/auth/register", async (req, res) => {
-  if (!db) {
-    res.status(500).json({ error: "Firebase DB not initialized. Missing Service Account Key on Vercel." });
-    return;
-  }
+  const database = requireDb(res);
+  if (!database) return;
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     res.status(403).json({ error: "Missing or invalid authorization header" });
@@ -179,7 +221,7 @@ app.post("/api/auth/register", async (req, res) => {
       name,
       role,
       password: hashedPassword,
-      email: email || `${staffId.toLowerCase()}@eduone.com`
+      email: email || `${staffId.toLowerCase()}@rootshala.local`
     });
 
     res.json({ success: true });
@@ -191,10 +233,8 @@ app.post("/api/auth/register", async (req, res) => {
 
 // Auth: Reset Password
 app.post("/api/auth/reset-password", async (req, res) => {
-  if (!db) {
-    res.status(500).json({ error: "Firebase DB not initialized. Missing Service Account Key on Vercel." });
-    return;
-  }
+  const database = requireDb(res);
+  if (!database) return;
   const { staffId, currentPassword, newPassword } = req.body;
   if (!staffId || !currentPassword || !newPassword) {
     res.status(400).json({ error: "Missing required fields" });
@@ -757,7 +797,7 @@ app.post("/api/ai/briefing", async (req, res) => {
     if (!ai) return res.status(503).json({ error: "Gemini AI not configured" });
     const { role, stats } = req.body;
 
-    const prompt = `You are the AI Operations Director for EduOne school management system.
+    const prompt = `You are the AI Operations Director for RootShala school management system.
     The current user logged in is a ${role}.
     Here are the current school stats: ${JSON.stringify(stats)}
     
