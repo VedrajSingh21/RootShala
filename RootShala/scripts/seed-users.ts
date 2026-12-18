@@ -26,11 +26,13 @@ async function run() {
   console.log("Connected to Firebase Admin SDK.");
 
   const ACCOUNTS = [
-    { role: 'Super Admin', id: 'EMP-739', pass: 'vikram@739', name: 'Vikram Sharma', email: 'emp-739@eduone.local' },
-    { role: 'Principal', id: 'EMP-902', pass: 'anjali@902', name: 'Anjali Desai', email: 'emp-902@eduone.local' },
-    { role: 'Class Teacher', id: 'TCH-202', pass: 'priya@202', name: 'Priya Patel', email: 'tch-202@eduone.local' },
-    { role: 'Accountant', id: 'ACT-511', pass: 'rahul@511', name: 'Rahul Verma', email: 'act-511@eduone.local' },
-    { role: 'Receptionist', id: 'REC-114', pass: 'sneha@114', name: 'Sneha Reddy', email: 'rec-114@eduone.local' }
+    { role: 'Super Admin', id: 'EMP-739', pass: 'vikram@739', name: 'Vikram Sharma', email: 'emp-739@rootshala.local' },
+    { role: 'Principal', id: 'EMP-902', pass: 'anjali@902', name: 'Anjali Desai', email: 'emp-902@rootshala.local' },
+    { role: 'IT Support', id: 'IT-999', pass: 'admin@999', name: 'IT Support Admin', email: 'it-999@rootshala.local' },
+    { role: 'Class Teacher', id: 'TCH-202', pass: 'priya@202', name: 'Priya Patel', email: 'tch-202@rootshala.local' },
+    { role: 'Subject Teacher', id: 'TCH-105', pass: 'karan@105', name: 'Karan Mehta', email: 'tch-105@rootshala.local' },
+    { role: 'Accountant', id: 'ACT-511', pass: 'rahul@511', name: 'Rahul Verma', email: 'act-511@rootshala.local' },
+    { role: 'Receptionist', id: 'REC-114', pass: 'sneha@114', name: 'Sneha Reddy', email: 'rec-114@rootshala.local' }
   ];
 
   console.log("Hashing passwords and building user objects...");
