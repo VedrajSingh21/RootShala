@@ -21,22 +21,26 @@ app.use((req, res, next) => {
   }
 });
 
-// Initialize Gemini Client
-const apiKey = process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY_2 || "";
-let ai: GoogleGenAI | null = null;
-if (apiKey) {
-  ai = new GoogleGenAI({
-    apiKey,
+// Initialize Gemini Clients (primary + fallback)
+const apiKey1 = process.env.GEMINI_API_KEY || "";
+const apiKey2 = process.env.GEMINI_API_KEY_2 || "";
+const apiKey = apiKey1 || apiKey2;
+
+function getGeminiInstance(key: string): GoogleGenAI | null {
+  if (!key) return null;
+  return new GoogleGenAI({
+    apiKey: key,
     httpOptions: {
       headers: {
         "User-Agent": "aistudio-build",
       },
     },
   });
-};
+}
 
-let ai1: GoogleGenAI | null = getGeminiInstance(apiKey1);
-let ai2: GoogleGenAI | null = getGeminiInstance(apiKey2);
+const ai1: GoogleGenAI | null = getGeminiInstance(apiKey1);
+const ai2: GoogleGenAI | null = getGeminiInstance(apiKey2);
+const ai: GoogleGenAI | null = ai1 || ai2;
 
 // Wrapper to handle automatic fallback on 429 Quota Exceeded
 async function generateGeminiContent(params: any): Promise<any> {
