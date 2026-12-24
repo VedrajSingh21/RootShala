@@ -1,10 +1,9 @@
 import express from "express";
-import path from "path";
 import { GoogleGenAI } from "@google/genai";
 import { initializeApp, cert } from "firebase-admin/app";
 import { getDatabase, ServerValue } from "firebase-admin/database";
-import fs from "fs";
 import bcrypt from "bcryptjs";
+import { ROLE_PERMISSIONS } from "../src/config/rbac";
 import crypto from "crypto";
 import 'dotenv/config';
 
@@ -21,8 +20,9 @@ app.use((req, res, next) => {
 });
 
 // Initialize Gemini Clients (primary + fallback)
-const apiKey1 = process.env.GEMINI_API_KEY || "";
-const apiKey2 = process.env.GEMINI_API_KEY_2 || "";
+const externalAIEnabled = process.env.ROOTSHALA_ENABLE_EXTERNAL_AI === "1";
+const apiKey1 = externalAIEnabled ? process.env.GEMINI_API_KEY || "" : "";
+const apiKey2 = externalAIEnabled ? process.env.GEMINI_API_KEY_2 || "" : "";
 const apiKey = apiKey1 || apiKey2;
 
 function getGeminiInstance(key: string): GoogleGenAI | null {
@@ -61,53 +61,90 @@ async function generateGeminiContent(params: any): Promise<any> {
 let db: any = null;
 let adminServiceAccount: { client_email?: string; private_key?: string } | null = null;
 try {
-  let serviceAccount;
-  if (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64) {
-    const decoded = Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, 'base64').toString('utf8');
-    serviceAccount = JSON.parse(decoded);
-  } else if (process.env.FIREBASE_SERVICE_ACCOUNT_KEY) {
-    let envVal = process.env.FIREBASE_SERVICE_ACCOUNT_KEY;
-    if (envVal.charCodeAt(0) === 0xFEFF) {
-      envVal = envVal.slice(1);
+  const emulator = process.env.ROOTSHALA_DEMO_EMULATOR === "1";
+  if (emulator) {
+    // Never allow demo credentials or fixtures to reach a hosted Firebase project.
+    if (process.env.FIREBASE_DATABASE_EMULATOR_HOST !== "127.0.0.1:9000" ||
+        process.env.FIREBASE_AUTH_EMULATOR_HOST !== "127.0.0.1:9099") {
+      throw new Error("Demo requires loopback-only Firebase emulators");
     }
-    serviceAccount = JSON.parse(envVal);
-  } else {
-    try {
-        serviceAccount = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), 'eduone-2047-firebase-adminsdk-fbsvc-3a3f4a42f2.json'), 'utf8'));
-    } catch (e) {
-        console.warn('Firebase service account key not found. Admin SDK will not be initialized.');
-    }
-  }
-
-  if (serviceAccount) {
-    adminServiceAccount = serviceAccount;
-    initializeApp({
-      credential: cert(serviceAccount),
-      databaseURL: "https://eduone-2047-default-rtdb.firebaseio.com"
+    const { privateKey } = crypto.generateKeyPairSync("rsa", {
+      modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" },
+      publicKeyEncoding: { type: "spki", format: "pem" }
     });
+    adminServiceAccount = { client_email: "demo@demo-rootshala.iam.gserviceaccount.com", private_key: privateKey };
+    initializeApp({ projectId: "demo-rootshala", databaseURL: "http://127.0.0.1:9000?ns=demo-rootshala" });
     db = getDatabase();
-    console.log("[RootShala] Firebase Admin initialized successfully.");
+  } else if (process.env.FIREBASE_DATABASE_URL &&
+             (process.env.FIREBASE_SERVICE_ACCOUNT_BASE64 || process.env.FIREBASE_SERVICE_ACCOUNT_KEY)) {
+    const databaseURL = process.env.FIREBASE_DATABASE_URL;
+    if (!databaseURL.startsWith("https://") || process.env.FIREBASE_DATABASE_EMULATOR_HOST || process.env.FIREBASE_AUTH_EMULATOR_HOST) {
+      throw new Error("Invalid cloud Firebase configuration");
+    }
+    const json = process.env.FIREBASE_SERVICE_ACCOUNT_BASE64
+      ? Buffer.from(process.env.FIREBASE_SERVICE_ACCOUNT_BASE64, "base64").toString("utf8")
+      : process.env.FIREBASE_SERVICE_ACCOUNT_KEY!;
+    const serviceAccount = JSON.parse(json.replace(/^\uFEFF/, ""));
+    adminServiceAccount = serviceAccount;
+    initializeApp({ credential: cert(serviceAccount), databaseURL });
+    db = getDatabase();
   }
-} catch (error) {
-  console.error("Firebase Admin SDK could not be initialized:", error);
+} catch {
+  console.error("Firebase Admin initialization failed; protected APIs will fail closed.");
 }
 
 // Helpers
 function requireDb(res: express.Response) {
   if (!db) {
-    res.status(500).json({ error: "Firebase DB not initialized. Missing Service Account Key." });
+    res.status(503).json({ error: "Firebase database not configured." });
     return null;
   }
   return db;
 }
 
-async function verifyPassword(plain: string, stored?: string): Promise<boolean> {
-  if (!stored) return false;
-  if (stored.startsWith("$2b$")) {
-    return bcrypt.compare(plain, stored);
-  }
-  return plain === stored;
+const SESSION_MS = 60 * 60 * 1000;
+const staffIdValid = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9_-]{4,64}$/.test(value);
+const passwordValid = (value: unknown): value is string => typeof value === "string" && value.length >= 10 && Buffer.byteLength(value) <= 72;
+const knownRole = (role: unknown): role is string => typeof role === "string" && Object.hasOwn(ROLE_PERMISSIONS, role);
+
+async function verifyPassword(plain: unknown, stored?: string): Promise<boolean> {
+  return typeof plain === "string" && Buffer.byteLength(plain) <= 72 &&
+    typeof stored === "string" && /^\$2[aby]\$/.test(stored) && await bcrypt.compare(plain, stored);
 }
+
+export function requireSession(roles?: readonly string[], allowReset = false): express.RequestHandler {
+  return async (req, res, next) => {
+    const token = req.headers.authorization?.match(/^Bearer ([0-9a-f-]{36})$/i)?.[1];
+    if (!token) { res.status(401).json({ error: "Authentication required" }); return; }
+    const database = requireDb(res);
+    if (!database) return;
+    try {
+      const session = (await database.ref(`sessions/${token}`).once("value")).val();
+      if (!session || !staffIdValid(session.staffId) || !Number.isFinite(session.createdAt) ||
+          session.createdAt > Date.now() || session.createdAt <= Date.now() - SESSION_MS) {
+        res.status(401).json({ error: "Session expired or invalid" }); return;
+      }
+      const user = (await database.ref(`users/${session.staffId}`).once("value")).val();
+      if (!user || user.id !== session.staffId || !knownRole(user.role) || user.role !== session.role) {
+        res.status(401).json({ error: "Session expired or invalid" }); return;
+      }
+      if ((!allowReset && user.mustResetPassword) || (roles && !roles.includes(user.role))) {
+        res.status(403).json({ error: "Insufficient permissions" }); return;
+      }
+      res.locals.user = user; res.locals.sessionToken = token;
+      res.set("Cache-Control", "no-store");
+      next();
+    } catch {
+      res.status(503).json({ error: "Authentication unavailable" });
+    }
+  };
+}
+
+const staffRoles = Object.keys(ROLE_PERMISSIONS).filter(role => role !== "Student" && role !== "Parent");
+const management = ["Super Admin", "Principal"];
+const finance = ["Super Admin", "Accountant"];
+const teaching = ["Super Admin", "Principal", "Class Teacher", "Subject Teacher"];
+const classOf = (student: any) => typeof student?.grade === "string" && typeof student?.section === "string" ? student.grade + "-" + student.section : null;
 
 function toSafeUser(userData: any, includeResetFlag = false) {
   const base: Record<string, any> = {
@@ -154,28 +191,9 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok", geminiEnabled: !!(ai1 || ai2), app: "RootShala" });
 });
 
-// Auth: Staff ID Lookup (public preview: returns non-sensitive fields only)
-app.get("/api/auth/lookup/:staffId", async (req, res) => {
-  const database = requireDb(res);
-  if (!database) return;
-
-  const staffId = req.params.staffId?.trim();
-  if (!staffId || staffId.length < 4 || /[.#$\[\]/]/.test(staffId)) {
-    res.json({ found: false });
-    return;
-  }
-
-  try {
-    const snapshot = await database.ref(`users/${staffId}`).once("value");
-    if (!snapshot.exists()) {
-      res.json({ found: false });
-      return;
-    }
-    res.json({ found: true, user: toSafeUser(snapshot.val()) });
-  } catch (error) {
-    console.error("Lookup error:", error);
-    res.status(500).json({ error: "Lookup failed" });
-  }
+// Do not disclose whether a staff ID exists or its profile before login.
+app.get("/api/auth/lookup/:staffId", (_req, res) => {
+  res.status(404).json({ found: false });
 });
 
 // Auth: Login
@@ -184,7 +202,7 @@ app.post("/api/auth/login", async (req, res) => {
   if (!database) return;
 
   const { staffId, password } = req.body;
-  if (!staffId || !password) {
+  if (!staffIdValid(staffId) || typeof password !== "string" || !password || Buffer.byteLength(password) > 72) {
     res.status(400).json({ error: "Missing staffId or password" });
     return;
   }
@@ -192,30 +210,27 @@ app.post("/api/auth/login", async (req, res) => {
   try {
     const snapshot = await database.ref(`users/${staffId}`).once("value");
     if (!snapshot.exists()) {
-      console.log(`[Login] User ${staffId} not found in DB.`);
       res.status(401).json({ error: "Invalid credentials" });
       return;
     }
 
     const userData = snapshot.val();
     const isMatch = await verifyPassword(password, userData.password);
-    console.log(`[Login] User ${staffId} found. Password match: ${isMatch}`);
 
-    if (!isMatch) {
+
+    if (!isMatch || userData.id !== staffId || !knownRole(userData.role)) {
       res.status(401).json({ error: "Invalid credentials" });
       return;
     }
 
     const sessionToken = crypto.randomUUID();
+    const firebaseToken = createFirebaseCustomToken(userData.id, { role: userData.role, sessionId: sessionToken });
     await database.ref(`sessions/${sessionToken}`).set({
       staffId: userData.id,
       role: userData.role,
       createdAt: ServerValue.TIMESTAMP
     });
-
-    const firebaseToken = createFirebaseCustomToken(userData.id, {
-      role: userData.role
-    });
+    res.set("Cache-Control", "no-store");
 
     res.json({
       success: true,
@@ -229,119 +244,115 @@ app.post("/api/auth/login", async (req, res) => {
   }
 });
 
-// Auth: Register (Guarded)
-app.post("/api/auth/register", async (req, res) => {
-  const database = requireDb(res);
-  if (!database) return;
-  const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith("Bearer ")) {
-    res.status(403).json({ error: "Missing or invalid authorization header" });
-    return;
+// Auth: Register; only a live Super Admin session can create staff.
+app.post("/api/auth/register", requireSession(["Super Admin"]), async (req, res) => {
+  const { staffId, name, role, password, email, class_id } = req.body;
+  if (!staffIdValid(staffId) || typeof name !== "string" || !name.trim() || name.length > 120 ||
+      !knownRole(role) || !passwordValid(password) ||
+      (role === "Class Teacher" && (typeof class_id !== "string" || !/^Class (?:[1-9]|1[0-2])-[A-Z]$/.test(class_id)))) {
+    return res.status(400).json({ error: "Invalid staff details; passwords must be 10–72 bytes and class teachers require a homeroom." });
   }
-
-  const token = authHeader.split(" ")[1];
   try {
-    const sessionSnapshot = await db.ref(`sessions/${token}`).once("value");
-    if (!sessionSnapshot.exists()) {
-      res.status(403).json({ error: "Invalid or expired session" });
-      return;
-    }
-
-    const sessionData = sessionSnapshot.val();
-    if (sessionData.role !== "Super Admin") {
-      res.status(403).json({ error: "Insufficient permissions. Only Super Admins can register staff." });
-      return;
-    }
-
-    const { staffId, name, role, password, email } = req.body;
-    if (!staffId || !name || !role || !password) {
-      res.status(400).json({ error: "Missing required fields" });
-      return;
-    }
-
-    const userRef = db.ref(`users/${staffId}`);
-    const existing = await userRef.once("value");
-    if (existing.exists()) {
-      res.status(409).json({ error: "User already exists" });
-      return;
-    }
-
     const hashedPassword = await bcrypt.hash(password, 10);
-
-    await userRef.set({
-      id: staffId,
-      name,
-      role,
-      password: hashedPassword,
-      email: email || `${staffId.toLowerCase()}@rootshala.local`
-    });
-
+    const result = await db.ref(`users/${staffId}`).transaction((existing: any) => existing == null ? {
+      id: staffId, name: name.trim(), role, password: hashedPassword,
+      mustResetPassword: true,
+      email: typeof email === "string" && email.length <= 254 ? email : `${staffId.toLowerCase()}@example.invalid`,
+      ...(role === "Class Teacher" ? { class_id } : {})
+    } : undefined);
+    if (!result.committed) return res.status(409).json({ error: "User already exists" });
     res.json({ success: true });
-  } catch (error) {
-    console.error("Registration error:", error);
-    res.status(500).json({ error: "Internal server error" });
+  } catch {
+    res.status(500).json({ error: "Registration failed" });
   }
 });
 
-// Auth: Reset Password
-app.post("/api/auth/reset-password", async (req, res) => {
-  const database = requireDb(res);
-  if (!database) return;
-  const { staffId, currentPassword, newPassword } = req.body;
-  if (!staffId || !currentPassword || !newPassword) {
-    res.status(400).json({ error: "Missing required fields" });
-    return;
-  }
-
+app.post("/api/auth/logout", requireSession(undefined, true), async (_req, res) => {
   try {
-    const userRef = db.ref(`users/${staffId}`);
-    const snapshot = await userRef.once("value");
-    if (!snapshot.exists()) {
-      res.status(401).json({ error: "User not found" });
-      return;
-    }
-
-    const userData = snapshot.val();
-    const isMatch = await bcrypt.compare(currentPassword, userData.password);
-
-    if (!isMatch) {
-      res.status(401).json({ error: "Invalid current password" });
-      return;
-    }
-
-    const hashedPassword = await bcrypt.hash(newPassword, 10);
-    await userRef.update({
-      password: hashedPassword,
-      mustResetPassword: null
-    });
-
+    await db.ref(`sessions/${res.locals.sessionToken}`).remove();
     res.json({ success: true });
-  } catch (error) {
-    console.error("Reset password error:", error);
-    res.status(500).json({ error: "Internal server error" });
+  } catch {
+    res.status(500).json({ error: "Logout failed" });
   }
 });
 
+app.post("/api/auth/reset-password", requireSession(undefined, true), async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+  const user = res.locals.user;
+  if (!passwordValid(newPassword) || !(await verifyPassword(currentPassword, user.password))) {
+    return res.status(400).json({ error: "Incorrect current password or invalid new password" });
+  }
+  try {
+    const sessions = (await db.ref("sessions").orderByChild("staffId").equalTo(user.id).once("value")).val() || {};
+    const updates: Record<string, any> = {
+      [`users/${user.id}/password`]: await bcrypt.hash(newPassword, 10),
+      [`users/${user.id}/mustResetPassword`]: false
+    };
+    for (const token of Object.keys(sessions)) updates[`sessions/${token}`] = null;
+    await db.ref().update(updates);
+    res.json({ success: true });
+  } catch {
+    res.status(500).json({ error: "Password reset failed" });
+  }
+});
+
+app.post("/api/profile/name", requireSession(), async (req, res) => {
+  const name = req.body?.name;
+  if (typeof name !== "string" || !name.trim() || name.length > 120) return res.status(400).json({error:"Invalid name"});
+  try {
+    await db.ref(`users/${res.locals.user.id}/name`).set(name.trim());
+    res.json({success:true});
+  } catch { res.status(500).json({error:"Profile update failed"}); }
+});
+
+// Scoped read gateway: RTDB rules are not filters; never give broad collection reads
+// to roles with only per-class or per-document-type permissions.
+app.get("/api/scoped/:collection", requireSession(), async (req, res) => {
+  const user = res.locals.user;
+  const collection = req.params.collection;
+  try {
+    let rows: any[] = [];
+    if (collection === "students" && ["Class Teacher", "Accountant", "Receptionist"].includes(user.role)) {
+      const all: any[] = Object.values((await db.ref("students").once("value")).val() || {});
+      if (user.role === "Class Teacher") rows = user.class_id ? all.filter(student => classOf(student) === user.class_id) : [];
+      else rows = all.map(({id,name,grade,section,rollNo,feeStatus}) => ({
+        id,name,grade,section,rollNo, ...(user.role === "Accountant" ? {feeStatus} : {})
+      }));
+    } else if (collection === "attendance" && user.role === "Class Teacher") {
+      const all: any[] = Object.values((await db.ref("attendance").once("value")).val() || {});
+      const students = (await db.ref("students").once("value")).val() || {};
+      rows = user.class_id ? all.filter(record => record.gradeClass === user.class_id && classOf(students[record.studentId]) === user.class_id) : [];
+    } else if (collection === "documents" && ["Accountant", "Receptionist"].includes(user.role)) {
+      const all: any[] = Object.values((await db.ref("documents").once("value")).val() || {});
+      rows = all.filter(doc => doc.type === (user.role === "Accountant" ? "FEE_RECEIPT" : "ADMISSION_FORM"));
+    } else if (collection === "escalations" && user.role === "Accountant") {
+      const all: any[] = Object.values((await db.ref("escalations").once("value")).val() || {});
+      rows = all.filter(row => row.category === "FEE_MISMATCH");
+    } else return res.status(403).json({ error: "Insufficient permissions" });
+    res.json(rows);
+  } catch { res.status(500).json({ error: "Scoped data unavailable" }); }
+});
 
 // 2. AI Command Center Endpoint
 
 // Fetch all users for Super Admin
-app.get("/api/users", async (req, res) => {
+app.get("/api/users", requireSession(["Super Admin"]), async (_req, res) => {
   if (!db) {
     return res.status(500).json({ error: "Firebase DB not initialized." });
   }
   try {
     const usersSnapshot = await db.ref('users').once("value");
     const usersData = usersSnapshot.exists() ? usersSnapshot.val() : {};
-    res.json(Object.values(usersData));
+    res.json(Object.values(usersData).map((user: any) => ({...toSafeUser(user), email: user.email ?? null})));
   } catch (error) {
     console.error("Error fetching users:", error);
     res.status(500).json({ error: "Failed to fetch users" });
   }
 });
 
-app.post("/api/ai/command", async (req, res) => {
-  const { prompt, role = "Admin" } = req.body;
+app.post("/api/ai/command", requireSession(staffRoles), async (req, res) => {
+  const { prompt } = req.body;
+  const role = res.locals.user.role;
 
   if (!prompt || typeof prompt !== "string") {
     res.status(400).json({ error: "Prompt is required" });
@@ -391,7 +402,7 @@ Return STRICT valid JSON only.`,
             });
             return;
           }
-          res.json(parsed);
+          res.json({ ...parsed, actionType: "GENERAL_QUERY", requiresApproval: true });
           return;
         } catch {
           // If JSON parse fails, fallback to structured output below
@@ -403,97 +414,19 @@ Return STRICT valid JSON only.`,
     }
   }
 
-  // Fallback intelligent agent execution engine
-  let result = {
-    text: `RootShala AI processed request: "${prompt}". All sub-systems synchronized.`,
-    summary: `Action executed for query: "${prompt}"`,
-    confidenceScore: 96,
-    reason: "Matched query against RootShala high-priority operations matrix.",
-    source: "Operations Agent",
-    actionType: "GENERAL_QUERY",
-    requiresApproval: false,
-  };
-
-  if (normalizedPrompt.includes("timetable") || normalizedPrompt.includes("schedule")) {
-    if (role !== "Super Admin" && role !== "Principal") {
-      result = {
-        text: "I cannot generate timetables for you. Only Super Admins and Principals have permission to do this.",
-        summary: "Permission Denied",
-        confidenceScore: 100,
-        reason: "Role-based access control restriction.",
-        source: "Security Module",
-        actionType: "GENERAL_QUERY",
-        requiresApproval: false,
-      };
-    } else {
-      result = {
-        text: "Scanned all 28 teacher schedules, room capacities, and lecture caps. Generated conflict-free timetable for Grades 8-12 with zero overlap. 1 substitute auto-assigned for Mrs. Sunita Deshmukh.",
-        summary: "Generated conflict-free timetable for all 18 classes",
-        confidenceScore: 98,
-        reason: "All teacher workloads within max 5 lectures/day rule & zero room collisions.",
-        source: "Timetable Agent",
-        actionType: "TIMETABLE_GENERATE",
-        requiresApproval: false,
-      };
-    }
-  } else if (normalizedPrompt.includes("defaulter") || normalizedPrompt.includes("pending fee") || normalizedPrompt.includes("overdue")) {
-    result = {
-      text: "Identified 3 fee defaulters: Kabir Mehta (₹48,000 overdue), Rohan Gupta (₹25,000 pending), and Ananya Verma (₹15,000 pending with ₹3,000 receipt mismatch). Total outstanding: ₹88,000.",
-      summary: "Found 3 fee defaulters totaling ₹88,000 outstanding",
-      confidenceScore: 99,
-      reason: "Verified against Student Fee Ledger and HDFC bank statement feeds.",
-      source: "Finance Agent",
-      actionType: "FEE_DEFAULTERS",
-      requiresApproval: false,
-    };
-  } else if (normalizedPrompt.includes("form") || normalizedPrompt.includes("admission") || normalizedPrompt.includes("ocr") || normalizedPrompt.includes("read")) {
-    result = {
-      text: "Processed 4 pending admission forms via OCR. Extracted student names, DOBs, parent contacts, and previous school records. 1 handwritten address requires human approval (88% confidence).",
-      summary: "Processed 4 admission forms via OCR (1 needs review)",
-      confidenceScore: 88,
-      reason: "Handwritten address on Ananya Verma form scored 88% confidence (<90% threshold).",
-      source: "Admission Agent",
-      actionType: "OCR_PROCESS",
-      requiresApproval: true,
-    };
-  } else if (normalizedPrompt.includes("absent") || normalizedPrompt.includes("teacher") || normalizedPrompt.includes("substitute")) {
-    result = {
-      text: "Found 1 absent teacher today: Mrs. Sunita Deshmukh (Medical Leave). Dr. Alok Nath (Physics/Math) recommended for Period 2 Grade 10-A Math substitution.",
-      summary: "Identified 1 absent teacher; assigned Dr. Alok Nath as substitute",
-      confidenceScore: 97,
-      reason: "Dr. Alok Nath has an available slot in Period 2 and holds secondary qualification in Mathematics.",
-      source: "Timetable Agent",
-      actionType: "ABSENT_TEACHERS",
-      requiresApproval: false,
-    };
-  } else if (normalizedPrompt.includes("reminder") || normalizedPrompt.includes("send fee") || normalizedPrompt.includes("notify")) {
-    result = {
-      text: "Dispatched automated WhatsApp & SMS fee reminders to parents of 3 students (Rohan Gupta, Kabir Mehta, Ananya Verma). Logged dispatch receipts.",
-      summary: "Dispatched fee reminders to 3 parents",
-      confidenceScore: 99,
-      reason: "All parent phone numbers verified; WhatsApp API delivered message payloads successfully.",
-      source: "Finance Agent",
-      actionType: "FEE_REMINDER",
-      requiresApproval: false,
-    };
-  } else if (normalizedPrompt.includes("paper") || normalizedPrompt.includes("supply") || normalizedPrompt.includes("inventory") || normalizedPrompt.includes("stock")) {
-    result = {
-      text: "A4 Examination Paper stock is critical (12 reams remaining, estimated runout in 3.5 days). Generated purchase draft PO-SUP-2026-44 for 50 reams @ ₹11,500.",
-      summary: "Drafted PO-SUP-2026-44 for 50 A4 Paper Reams",
-      confidenceScore: 96,
-      reason: "Current stock is below safety threshold (30 reams) before upcoming quarterly exams.",
-      source: "Operations Agent",
-      actionType: "SUPPLY_ORDER",
-      requiresApproval: true,
-    };
-  }
-
-  res.json(result);
+  // No demo action is performed just by processing text; do not invent a dispatch.
+  res.json({
+    text: "External AI is unavailable. Use the permitted module to review or perform an operation manually.",
+    summary: "No action performed", confidenceScore: 0,
+    reason: "No external model response; no database or communication action was executed.",
+    source: "Offline demo", actionType: "GENERAL_QUERY", requiresApproval: true
+  });
 });
 
 // 3. Document OCR Endpoint
-app.post("/api/documents/extract", async (req, res) => {
+app.post("/api/documents/extract", requireSession(["Super Admin", "Accountant", "Receptionist"]), async (req, res) => {
   const { imageBase64, mimeType, documentType, fileName } = req.body;
+  if ((res.locals.user.role === "Accountant" && documentType !== "FEE_RECEIPT") || (res.locals.user.role === "Receptionist" && documentType !== "ADMISSION_FORM")) return res.status(403).json({error:"Document type not permitted"});
 
   if (!ai || !apiKey) {
     return res.status(500).json({ error: "Gemini API key not configured." });
@@ -532,7 +465,7 @@ app.post("/api/documents/extract", async (req, res) => {
       const ocrData = await ocrSpaceRes.json();
 
       if (ocrData.IsErroredOnProcessing || !ocrData.ParsedResults || ocrData.ParsedResults.length === 0) {
-        console.error("OCR.space error details:", JSON.stringify(ocrData, null, 2));
+        console.error("OCR.space extraction failed");
         return res.status(500).json({ error: "OCR.space failed to extract text from the image." });
       }
 
@@ -655,12 +588,12 @@ If a field cannot be found, return empty string or null and a confidence of 0.`;
     }
   } catch (e: any) {
     console.error("Extraction error:", e);
-    res.status(500).json({ error: "Extraction failed: " + e.message });
+    res.status(500).json({ error: "Extraction failed" });
   }
 });
 
 // 4. Timetable Generation Endpoint (CSP Solver)
-app.post("/api/timetable/generate", (req, res) => {
+app.post("/api/timetable/generate", requireSession(management), (req, res) => {
   let teachers = req.body?.teachers;
   if (typeof req.body === 'string') {
     try {
@@ -792,7 +725,7 @@ app.post("/api/timetable/generate", (req, res) => {
   }
 });
 
-app.post("/api/ai/predict-risk", async (req, res) => {
+app.post("/api/ai/predict-risk", requireSession(management), async (req, res) => {
   try {
     if (!ai1 && !ai2) return res.status(503).json({ error: "Gemini AI not configured" });
     const { students, attendance, tasks } = req.body;
@@ -832,7 +765,7 @@ app.post("/api/ai/predict-risk", async (req, res) => {
   }
 });
 
-app.post("/api/ai/lesson-plan", async (req, res) => {
+app.post("/api/ai/lesson-plan", requireSession(teaching), async (req, res) => {
   try {
     if (!ai1 && !ai2) return res.status(503).json({ error: "Gemini AI not configured" });
     const { topic, grade, duration } = req.body;
@@ -873,10 +806,11 @@ app.post("/api/ai/lesson-plan", async (req, res) => {
   }
 });
 
-app.post("/api/ai/briefing", async (req, res) => {
+app.post("/api/ai/briefing", requireSession(staffRoles), async (req, res) => {
   try {
     if (!ai1 && !ai2) return res.status(503).json({ error: "Gemini AI not configured" });
-    const { role, stats } = req.body;
+    const { stats } = req.body;
+    const role = res.locals.user.role;
 
     const prompt = `You are the AI Operations Director for RootShala school management system.
     The current user logged in is a ${role}.
@@ -916,13 +850,13 @@ app.post("/api/ai/briefing", async (req, res) => {
 });
 
 // Text-to-Speech Endpoint
-app.post("/api/tts", async (req, res) => {
+app.post("/api/tts", requireSession(staffRoles), async (req, res) => {
   const { text } = req.body;
   if (!text) {
     return res.status(400).json({ error: "Missing text" });
   }
 
-  const ttsKey = process.env.TTS_API_KEY;
+  const ttsKey = externalAIEnabled ? process.env.TTS_API_KEY : undefined;
   if (!ttsKey) {
     return res.status(503).json({ error: "TTS API key not configured" });
   }
@@ -946,7 +880,7 @@ app.post("/api/tts", async (req, res) => {
 
     if (!response.ok) {
       const errText = await response.text();
-      console.error("[TTS Error]", errText);
+      console.error("[TTS Error]", response.status);
       return res.status(response.status).json({ error: "TTS provider error" });
     }
 

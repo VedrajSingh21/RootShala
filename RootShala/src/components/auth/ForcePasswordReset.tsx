@@ -1,3 +1,4 @@
+import { authFetch } from '../../lib/session';
 import React, { useState } from 'react';
 import { ShieldAlert, Lock, CheckCircle2 } from 'lucide-react';
 import { CurrentUser } from '../../types';
@@ -29,14 +30,14 @@ export const ForcePasswordReset: React.FC<ForcePasswordResetProps> = ({ currentU
       return;
     }
 
-    if (newPassword.length < 6) {
-      setError('Password must be at least 6 characters long.');
+    if (newPassword.length < 10) {
+      setError('Password must be at least 10 characters long.');
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const response = await fetch('/api/auth/reset-password', {
+      const response = await authFetch('/api/auth/reset-password', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

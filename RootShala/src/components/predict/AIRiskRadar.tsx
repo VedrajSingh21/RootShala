@@ -1,3 +1,4 @@
+import { authFetch } from '../../lib/session';
 import React, { useState, useEffect } from 'react';
 import { BarChart3, AlertTriangle, ShieldCheck, Zap, Activity } from 'lucide-react';
 import { Student, AttendanceRecord, CollaborativeTask } from '../../types';
@@ -24,7 +25,7 @@ export function AIRiskRadar({ students, attendance, tasks }: AIRiskRadarProps) {
   const handleAnalyze = async () => {
     setLoading(true);
     try {
-      const response = await fetch('/api/ai/predict-risk', {
+      const response = await authFetch('/api/ai/predict-risk', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ 

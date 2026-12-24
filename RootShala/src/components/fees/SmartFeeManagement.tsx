@@ -1,3 +1,4 @@
+import { authFetch } from '../../lib/session';
 import React, { useState } from 'react';
 import {
   Upload,
@@ -54,7 +55,7 @@ export const SmartFeeManagement: React.FC<SmartFeeManagementProps> = ({
       const reader = new FileReader();
       reader.onloadend = async () => {
         const base64data = reader.result as string;
-        const res = await fetch('/api/documents/extract', {
+        const res = await authFetch('/api/documents/extract', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

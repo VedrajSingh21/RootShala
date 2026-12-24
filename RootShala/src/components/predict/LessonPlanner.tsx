@@ -1,3 +1,4 @@
+import { authFetch } from '../../lib/session';
 import React, { useState } from 'react';
 import { BookOpen, Sparkles, Download, Clock } from 'lucide-react';
 import toast from 'react-hot-toast';
@@ -22,7 +23,7 @@ export function LessonPlanner() {
     
     setLoading(true);
     try {
-      const response = await fetch('/api/ai/lesson-plan', {
+      const response = await authFetch('/api/ai/lesson-plan', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ topic, grade, duration })

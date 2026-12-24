@@ -21,7 +21,7 @@ async function startDevServer() {
     });
   }
 
-  app.listen(PORT, "0.0.0.0", () => {
+  app.listen(PORT, process.env.ROOTSHALA_DEMO_EMULATOR === "1" ? "127.0.0.1" : "0.0.0.0", () => {
     console.log(`[RootShala] Server running on http://localhost:${PORT}`);
   });
 }
