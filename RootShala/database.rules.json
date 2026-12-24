@@ -1,58 +1,87 @@
 {
   "rules": {
+    ".read": false,
+    ".write": false,
     "users": {
-      "$uid": {
-        ".read": "auth != null && auth.uid === $uid",
-        ".write": "auth != null && auth.uid === $uid"
-      }
-    },
-    "sessions": {
       ".read": false,
       ".write": false
     },
+    "sessions": {
+      ".read": false,
+      ".write": false,
+      ".indexOn": "staffId"
+    },
     "students": {
-      ".read": "auth != null && auth.token.role != null",
-      ".write": "auth != null && auth.token.role != null"
+      ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal' || auth.token.role === 'Exam Coordinator')",
+      "$id": {
+        ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Class Teacher') && root.child('users').child(auth.uid).child('class_id').val() != null && (data.child('grade').val() + '-' + data.child('section').val()) === root.child('users').child(auth.uid).child('class_id').val()",
+        ".write": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && ((auth.token.role === 'Super Admin' || auth.token.role === 'Principal') || ((auth.token.role === 'Class Teacher') && data.exists() && newData.exists() && root.child('users').child(auth.uid).child('class_id').val() != null && (data.child('grade').val() + '-' + data.child('section').val()) === root.child('users').child(auth.uid).child('class_id').val() && root.child('users').child(auth.uid).child('class_id').val() != null && (newData.child('grade').val() + '-' + newData.child('section').val()) === root.child('users').child(auth.uid).child('class_id').val() && newData.child('id').val() === data.child('id').val() && newData.child('feeStatus').val() === data.child('feeStatus').val() && newData.child('documentsStatus').val() === data.child('documentsStatus').val()))"
+      }
     },
     "teachers": {
-      ".read": "auth != null && auth.token.role != null",
-      ".write": "auth != null && auth.token.role != null"
-    },
-    "fees": {
-      ".read": "auth != null && auth.token.role != null",
-      ".write": "auth != null && auth.token.role != null"
-    },
-    "documents": {
-      ".read": "auth != null && auth.token.role != null",
-      ".write": "auth != null && auth.token.role != null"
-    },
-    "timetable": {
-      ".read": "auth != null && auth.token.role != null",
-      ".write": "auth != null && auth.token.role != null"
-    },
-    "escalations": {
-      ".read": "auth != null && auth.token.role != null",
-      ".write": "auth != null && auth.token.role != null"
-    },
-    "ai_logs": {
-      ".read": "auth != null && auth.token.role != null",
-      ".write": "auth != null && auth.token.role != null"
-    },
-    "supplies": {
-      ".read": "auth != null && auth.token.role != null",
-      ".write": "auth != null && auth.token.role != null"
-    },
-    "tasks": {
-      ".read": "auth != null && auth.token.role != null",
-      ".write": "auth != null && auth.token.role != null"
+      ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')",
+      "$id": {
+        ".write": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')"
+      }
     },
     "attendance": {
-      ".read": "auth != null && auth.token.role != null",
-      ".write": "auth != null && auth.token.role != null"
+      ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')",
+      "$id": {
+        ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Class Teacher') && root.child('users').child(auth.uid).child('class_id').val() != null && data.child('gradeClass').val() === root.child('users').child(auth.uid).child('class_id').val() && (root.child('students').child(data.child('studentId').val()).child('grade').val() + '-' + root.child('students').child(data.child('studentId').val()).child('section').val()) === root.child('users').child(auth.uid).child('class_id').val()",
+        ".write": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && ((auth.token.role === 'Super Admin' || auth.token.role === 'Principal') || ((auth.token.role === 'Class Teacher') && newData.exists() && root.child('users').child(auth.uid).child('class_id').val() != null && newData.child('gradeClass').val() === root.child('users').child(auth.uid).child('class_id').val() && (root.child('students').child(newData.child('studentId').val()).child('grade').val() + '-' + root.child('students').child(newData.child('studentId').val()).child('section').val()) === root.child('users').child(auth.uid).child('class_id').val() && (!data.exists() || (root.child('users').child(auth.uid).child('class_id').val() != null && data.child('gradeClass').val() === root.child('users').child(auth.uid).child('class_id').val() && (root.child('students').child(data.child('studentId').val()).child('grade').val() + '-' + root.child('students').child(data.child('studentId').val()).child('section').val()) === root.child('users').child(auth.uid).child('class_id').val() && newData.child('studentId').val() === data.child('studentId').val()))))",
+        ".validate": "newData.hasChildren(['id','date','gradeClass','studentId','studentName','status']) && newData.child('id').val() === $id && (newData.child('status').val() === 'PRESENT' || newData.child('status').val() === 'ABSENT' || newData.child('status').val() === 'LATE' || newData.child('status').val() === 'EXCUSED')"
+      }
+    },
+    "fees": {
+      ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal' || auth.token.role === 'Accountant')",
+      "$id": {
+        ".write": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Accountant')"
+      }
+    },
+    "documents": {
+      ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')",
+      "$id": {
+        ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (((auth.token.role === 'Accountant') && data.child('type').val() === 'FEE_RECEIPT') || ((auth.token.role === 'Receptionist') && data.child('type').val() === 'ADMISSION_FORM'))",
+        ".write": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && ((auth.token.role === 'Super Admin') || (newData.exists() && (((auth.token.role === 'Accountant') && newData.child('type').val() === 'FEE_RECEIPT' && (!data.exists() || data.child('type').val() === 'FEE_RECEIPT')) || ((auth.token.role === 'Receptionist') && newData.child('type').val() === 'ADMISSION_FORM' && (!data.exists() || data.child('type').val() === 'ADMISSION_FORM')))))"
+      }
+    },
+    "timetable": {
+      ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal' || auth.token.role === 'Vice Principal' || auth.token.role === 'Class Teacher' || auth.token.role === 'Subject Teacher' || auth.token.role === 'Exam Coordinator' || auth.token.role === 'Accountant' || auth.token.role === 'Receptionist' || auth.token.role === 'Librarian' || auth.token.role === 'Counselor' || auth.token.role === 'Transport Manager' || auth.token.role === 'IT Support' || auth.token.role === 'Security Guard')",
+      ".write": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')"
+    },
+    "escalations": {
+      ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')",
+      "$id": {
+        ".write": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && ((auth.token.role === 'Super Admin' || auth.token.role === 'Principal') || ((auth.token.role === 'Accountant') && data.exists() && newData.exists() && data.child('category').val() === 'FEE_MISMATCH' && newData.child('category').val() === data.child('category').val() && newData.child('id').val() === data.child('id').val()))"
+      }
+    },
+    "ai_logs": {
+      ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')",
+      "$id": {
+        ".write": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal' || auth.token.role === 'Accountant' || auth.token.role === 'Receptionist' || auth.token.role === 'Class Teacher') && !data.exists() && newData.exists()",
+        ".validate": "newData.child('id').val() === $id"
+      }
+    },
+    "supplies": {
+      ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')",
+      "$id": {
+        ".write": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')"
+      }
+    },
+    "tasks": {
+      ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')",
+      "$id": {
+        ".write": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')"
+      }
     },
     "settings": {
-      ".read": "auth != null && auth.token.role != null",
-      ".write": "auth != null && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')"
+      "school": {
+        "grades": {
+          ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal' || auth.token.role === 'Vice Principal' || auth.token.role === 'Class Teacher' || auth.token.role === 'Subject Teacher' || auth.token.role === 'Exam Coordinator' || auth.token.role === 'Accountant' || auth.token.role === 'Receptionist' || auth.token.role === 'Librarian' || auth.token.role === 'Counselor' || auth.token.role === 'Transport Manager' || auth.token.role === 'IT Support' || auth.token.role === 'Security Guard')"
+        },
+        ".read": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')",
+        ".write": "auth != null && auth.token.sessionId != null && root.child('sessions').child(auth.token.sessionId).child('staffId').val() === auth.uid && root.child('sessions').child(auth.token.sessionId).child('role').val() === auth.token.role && root.child('sessions').child(auth.token.sessionId).child('createdAt').val() > now - 3600000 && root.child('users').child(auth.uid).child('role').val() === auth.token.role && root.child('users').child(auth.uid).child('mustResetPassword').val() !== true && (auth.token.role === 'Super Admin' || auth.token.role === 'Principal')"
+      }
     }
   }
 }

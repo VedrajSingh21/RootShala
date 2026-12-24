@@ -18,7 +18,6 @@ import { NeedsAttention } from './components/escalations/NeedsAttention';
 import { ReportsAnalytics } from './components/analytics/ReportsAnalytics';
 import { StudentRadar } from './components/analytics/StudentRadar';
 import { CollaborativeTaskManager } from './components/tasks/CollaborativeTaskManager';
-import { GmailCommsCenter } from './components/gmail/GmailCommsCenter';
 import { LoginForm } from './components/auth/LoginForm';
 import { ForcePasswordReset } from './components/auth/ForcePasswordReset';
 import { SuperAdminDashboard } from './components/admin/SuperAdminDashboard';
@@ -36,16 +35,10 @@ import { Student, Teacher, FeeRecord, DocumentItem, TimetableSlot, EscalationIte
 import { canAccess, getDefaultDashboard, hasPermission } from './hooks/usePermissions';
 import { APP_ROUTES } from './config/routes';
 import { PERMISSIONS } from './config/rbac';
-import { initializeDatabase } from './lib/db-init';
+import { authFetch, setSessionToken } from './lib/session';
 
 function InitDBRoute() {
-  const [status, setStatus] = useState('Initializing...');
-  useEffect(() => {
-    initializeDatabase().then((success) => {
-      setStatus(success ? 'Database populated successfully!' : 'Failed to populate database.');
-    });
-  }, []);
-  return <div className="p-10 text-xl font-bold text-white bg-slate-900 min-h-screen">{status}</div>;
+  return <div className="p-10 text-xl font-bold min-h-screen">Database initialization is not available from the browser. Use the isolated emulator setup in the README.</div>;
 }
 
 function CoreApplication() {
@@ -317,24 +310,8 @@ function CoreApplication() {
   };
 
 
-  const handleSendParentAlert = async (studentName: string, parentPhone: string, reason: string) => {
-    try {
-      const newLog: AIActionLog = {
-        id: `LOG-${Date.now()}`,
-        agentName: 'Attendance Agent',
-        actionTitle: 'Parent Notified',
-        details: `Dispatched SMS/WhatsApp alert to ${parentPhone} for ${studentName} (${reason}).`,
-        confidenceScore: 99,
-        reason: 'Attendance dropped below threshold or consecutive absences detected.',
-        source: 'Smart Attendance Matrix',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        status: 'SUCCESS'
-      };
-      await set(ref(db, `ai_logs/${newLog.id}`), newLog);
-      toast.success('Parent alert sent.');
-    } catch (e) {
-      toast.error('Failed to send parent alert.');
-    }
+  const handleSendParentAlert = async (_studentName: string, _parentPhone: string, _reason: string) => {
+    toast('Demo only: no parent alert was sent.');
   };
 
   const handleUploadReceipt = async (fileName: string, ocrData: any) => {
@@ -351,8 +328,8 @@ function CoreApplication() {
         uploadedAt: new Date().toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }),
         studentOrTeacherName: extracted.customer || extracted.studentName || 'Unknown Student',
         extractedFields: extracted,
-        confidenceScore: ocrData.confidenceScore || 96,
-        status: ocrData.status || 'APPROVED',
+        confidenceScore: ocrData.confidenceScore ?? 0,
+        status: 'NEEDS_REVIEW',
         reason: ocrData.reason || '',
         fileSize: 'Unknown'
       };
@@ -378,54 +355,22 @@ function CoreApplication() {
     }
   };
 
-  const handleSendFeeReminder = async (studentName: string) => {
-    try {
-      const newLog: AIActionLog = {
-        id: `LOG-${Date.now()}`,
-        agentName: 'Finance Agent',
-        actionTitle: 'Fee Reminder Sent',
-        details: `Sent payment reminder notice to parent of ${studentName}.`,
-        confidenceScore: 99,
-        reason: 'Pending ledger balance detected.',
-        source: 'Student Fee Ledger',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-        status: 'SUCCESS'
-      };
-      await set(ref(db, `ai_logs/${newLog.id}`), newLog);
-      toast.success('Fee reminder sent.');
-    } catch (e) {
-      toast.error('Failed to send fee reminder.');
-    }
+  const handleSendFeeReminder = async (_studentName: string) => {
+    toast('Demo only: no fee reminder was sent.');
   };
 
   const handleUploadDocument = async (doc: DocumentItem) => {
-    if (!hasPermission(currentUser, PERMISSIONS.DOCUMENTS_UPLOAD_ALL)) {
-      toast.error("UNAUTHORIZED: You do not have permission to upload general documents.");
+    const permitted = currentUser?.role === 'Super Admin' ||
+      (currentUser?.role === 'Accountant' && doc.type === 'FEE_RECEIPT') ||
+      (currentUser?.role === 'Receptionist' && doc.type === 'ADMISSION_FORM');
+    if (!permitted) {
+      toast.error("You do not have permission to upload this document type.");
       return;
     }
     try {
-      await set(ref(db, `documents/${doc.id}`), doc);
-
-      // Auto-update other modules if it's an approved Fee Receipt
-      if (doc.type === 'FEE_RECEIPT' && doc.status === 'APPROVED' && doc.extractedFields.invoiceNo) {
-        // Attempt to find the matching fee record
-        const matchingFee = Object.values(fees).find(f => f.invoiceNo === doc.extractedFields.invoiceNo);
-        if (matchingFee) {
-          await update(ref(db, `fees/${matchingFee.id}`), {
-            status: 'PAID',
-            paidAmount: Number(doc.extractedFields.amount) || matchingFee.amount,
-            paidDate: doc.extractedFields.paymentDate || new Date().toISOString().split('T')[0],
-            paymentMode: doc.extractedFields.paymentMode || 'ONLINE',
-            sourceDoc: doc.id
-          });
-          toast.success('Fee receipt uploaded and invoice marked as PAID.');
-        } else {
-          toast.success('Fee receipt uploaded.');
-        }
-      } else {
-        toast.success('Document uploaded successfully.');
-      }
-    } catch (e) {
+      await set(ref(db, `documents/${doc.id}`), { ...doc, status: 'NEEDS_REVIEW' });
+      toast.success('Document queued for human review; no payment status was changed.');
+    } catch {
       toast.error('Failed to upload document.');
     }
   };
@@ -458,7 +403,7 @@ function CoreApplication() {
 
   const handleGenerateTimetable = async () => {
     try {
-      const res = await fetch('/api/timetable/generate', {
+      const res = await authFetch('/api/timetable/generate', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ teachers: Object.values(teachers) })
@@ -524,14 +469,8 @@ function CoreApplication() {
     }
   };
 
-  const handleExecuteSystemAction = (actionType: string, actionData?: any) => {
-    if (actionType === 'TIMETABLE_GENERATE') {
-      handleGenerateTimetable();
-    } else if (actionType === 'ABSENT_TEACHERS') {
-      toast('Please select a specific slot in the Timetable matrix to assign a substitute.', { icon: 'ℹ️' });
-    } else if (actionType === 'FEE_REMINDER') {
-      handleSendFeeReminder('Rohan Gupta');
-    }
+  const handleExecuteSystemAction = (_actionType: string, _actionData?: any) => {
+    toast('AI suggestions are advisory only. Review and perform permitted actions manually in the appropriate module.');
   };
 
   if (activeModule === 'landing') {
@@ -553,6 +492,8 @@ function CoreApplication() {
   };
 
   const handleLogout = () => {
+    void authFetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
+    setSessionToken(null);
     localStorage.removeItem('sessionToken');
     localStorage.removeItem('currentUser');
     signOut(auth).catch(console.error);
@@ -575,9 +516,7 @@ function CoreApplication() {
       {currentUser?.mustResetPassword && (
         <ForcePasswordReset
           currentUser={currentUser}
-          onSuccess={() => {
-            setCurrentUser({ ...currentUser, mustResetPassword: false });
-          }}
+          onSuccess={handleLogout}
         />
       )}
       <Sidebar
@@ -630,22 +569,10 @@ function CoreApplication() {
           )}
 
           {activeModule === 'gmail-inbox' && (
-            <GmailCommsCenter
-              onAddTaskToGoogle={(title, notes) => {
-                handleAddTask({
-                  id: `TSK-${Date.now()}`,
-                  title,
-                  assignedRole: currentRole,
-                  assignedTo: `${currentRole} Team`,
-                  priority: 'HIGH',
-                  dueDate: new Date().toISOString().split('T')[0],
-                  status: 'IN_PROGRESS',
-                  module: 'Gmail Comms',
-                  aiSuggested: true
-                });
-              }}
-              onOpenCommandCenter={handleOpenCommandCenter}
-            />
+            <section className="p-6 rounded-xl bg-white border border-slate-200">
+              <h1 className="text-xl font-semibold text-slate-900">Parent communications</h1>
+              <p className="mt-2 text-slate-600">Google Workspace integration is unavailable in this demo. No inbox is connected, no sample email or contact data is loaded, and no messages can be sent.</p>
+            </section>
           )}
 
           {activeModule === 'command-center' && (
@@ -686,9 +613,7 @@ function CoreApplication() {
               attendanceRecords={attendanceRecords}
               onMarkAttendance={handleMarkAttendance}
               onBulkMarkAttendance={handleBulkMarkAttendance}
-              onSendParentAlert={(name, phone, reason) => {
-                toast.success(`Alert sent to ${name}'s parent at ${phone} for ${reason}`);
-              }}
+              onSendParentAlert={handleSendParentAlert}
             />
           )}
 
@@ -775,7 +700,7 @@ function CoreApplication() {
         isOpen={isHelpModalOpen}
         onClose={() => setIsHelpModalOpen(false)}
         currentRole={currentRole}
-        onSelectRole={setCurrentRole}
+        onSelectRole={() => toast("Sign in as a different role to change permissions.")}
         onNavigateToModule={setActiveModule}
         onOpenCommandCenter={handleOpenCommandCenter}
       />

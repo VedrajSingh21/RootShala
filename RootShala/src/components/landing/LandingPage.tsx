@@ -90,25 +90,25 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
   const roleHighlights = [
     {
       role: 'Principal',
-      user: 'Principal (EMP-902)',
+      user: 'DEMO-PRINCIPAL',
       badge: 'Executive Leadership',
       focus: 'High-level institutional efficiency metrics, strategic policy decisions, faculty workload health, financial status, and executive directive broadcasts.'
     },
     {
       role: 'Accountant',
-      user: 'Michael Chang (ACT-511)',
+      user: 'DEMO-FINANCE',
       badge: 'Finance & Administration',
       focus: 'Real-time fee collection status, OCR-powered receipt verification, revenue anomaly detection, and automated mismatch escalations.'
     },
     {
       role: 'Receptionist',
-      user: 'Sarah Connor (REC-114)',
+      user: 'DEMO-RECEPTION',
       badge: 'Front Desk Operations',
       focus: 'Instant visitor logging, secure document uploads, quick student lookups, and basic inquiry routing.'
     },
     {
       role: 'Class Teacher',
-      user: 'Elena Rostova (TCH-202)',
+      user: 'DEMO-TEACHER',
       badge: 'Faculty & Support Operations',
       focus: 'Personal class schedules, quick attendance taking, student roster lookups, collaborative tasks management, and leave requests.'
     }
@@ -635,7 +635,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
       <section id="demo" className="py-24 bg-white border-t border-slate-200 scroll-mt-20">
         <div className="premium-container">
           <motion.div initial="hidden" whileInView="visible" viewport={{ once: true }} variants={fadeUpVariant} className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-slate-900">Try the Live Demo (Sandbox Data)</h2>
+            <h2 className="text-3xl font-bold text-slate-900">Local Demo (Synthetic Data)</h2>
           </motion.div>
 
           <div className="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
@@ -655,7 +655,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({ onOpenLogin }) => {
                 <div className="text-sm text-slate-500 font-mono mb-4">{role.user}</div>
                 <p className="text-sm text-slate-600 mb-6 flex-1">{role.focus}</p>
                 <button 
-                  onClick={() => onOpenLogin(role.user.split('(')[1].replace(')',''))}
+                  onClick={() => onOpenLogin(role.user)}
                   className="w-full py-2.5 bg-white border border-slate-300 rounded-xl text-sm font-semibold text-slate-700 group-hover:bg-emerald-600 group-hover:text-white group-hover:border-emerald-600 transition-colors"
                 >
                   Login as {role.role}

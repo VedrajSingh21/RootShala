@@ -1,3 +1,4 @@
+import { authFetch } from '../../lib/session';
 import React, { useState, useEffect } from 'react';
 import { Sparkles, Bot, ArrowRight, Zap, RefreshCw } from 'lucide-react';
 import { Role } from '../../types';
@@ -25,7 +26,7 @@ export function SmartBriefing({ currentRole, schoolStats, onExecuteCommand }: Sm
     const fetchBriefing = async () => {
       setLoading(true);
       try {
-        const res = await fetch('/api/ai/briefing', {
+        const res = await authFetch('/api/ai/briefing', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ role: currentRole, stats: schoolStats })

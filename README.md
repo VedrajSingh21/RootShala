@@ -1,127 +1,59 @@
 # RootShala AI
 
-<div align="center">
-  <img src="RootShala/public/banner.jpg" alt="RootShala Banner" width="100%" />
-</div>
+<div align="center"><img src="RootShala/public/banner.jpg" alt="RootShala banner" width="100%"></div>
 
-**RootShala** is a next-generation Educational ERP (Enterprise Resource Planning) and school management dashboard designed for the future of education. It leverages automation, generative AI, and collaborative tools to streamline school operations, from fee reconciliation to intelligent timetable generation.
+RootShala is an educational ERP prototype with role-specific school administration dashboards, attendance, fee records, document workflows, timetable scheduling and optional AI-assisted interfaces.
 
-> **Live Demo:** [https://root-shala.vercel.app](https://root-shala.vercel.app)
+**Current release scope:** local, synthetic-data demonstration only. Do not use this version with actual students, parents, school finances or identity documents. It is not a production-ready school management service. A previously hosted demo and its Firebase configuration have not been audited or changed by these source changes.
 
-## 🔐 Demo Login Credentials
+## Run the local demo
 
-You can test the Role-Based Access Control (RBAC) and role-specific dashboards using the following pre-configured demo accounts. 
+Requirements: Node.js 22, npm, Java (for the Firebase emulator), and permission to install development packages. All data in this workflow stays on loopback-only emulators. The Firebase CLI may fetch its official emulator artifact and public CLI configuration during initial setup; do not run it in an environment that disallows those network reads. Do not connect the emulators to a real Firebase project.
 
-| Role | Staff ID (Username) | Password |
-| :--- | :--- | :--- |
-| **Principal** | `EMP-902` | `anjali@902` |
-| **IT Support** | `IT-999` | `admin@999` |
-| **Class Teacher** | `TCH-202` | `priya@202` |
-| **Subject Teacher** | `TCH-105` | `karan@105` |
-| **Accountant** | `ACT-511` | `rahul@511` |
-| **Receptionist** | `REC-114` | `sneha@114` |
+1. In the repository, change to the application directory: `cd RootShala`.
+2. Install locked dependencies: `npm ci`.
+3. Copy `.env.example` to `.env`; choose your own local-only `ROOTSHALA_DEMO_PASSWORD` of at least 10 characters (maximum 72 UTF-8 bytes). Do not reuse a real password.
+4. Start the isolated emulators: `npm run emulators`.
+5. In a second terminal inside RootShala, run `npm run seed:demo`. The script refuses non-loopback or non-demo configuration and refuses to overwrite an existing database.
+6. Start the application: `npm run dev` and open http://127.0.0.1:5174.
 
-*(Note: Super Admin credentials are restricted to the project owner and are not listed publicly.)*
+Local accounts created by the seed use your chosen demo password: DEMO-ADMIN, DEMO-PRINCIPAL, DEMO-TEACHER, DEMO-FINANCE and DEMO-RECEPTION. DEMO-TEACHER is assigned only Class 1-A. They are not cloud credentials. The public browser `/init-db` path no longer initializes data.
 
-*(Note: Navigate to `/init-db` in your browser first if the database needs to be initialized).*
+## Authorization baseline
 
-## 🤖 AI-Powered Features
+Database rules deny access unless the Firebase custom-token session exists, is less than one hour old, matches the current stored staff ID and role, and the account is not awaiting password reset. Users and sessions cannot be read or written directly, even by administrators. Account management goes through guarded server endpoints; user-list responses contain no passwords or password hashes.
 
-RootShala integrates **Google Gemini 2.5 Flash** (`@google/genai`) to automate heavy administrative workflows:
+| Role | Scope implemented |
+|---|---|
+| Super Admin | School-wide operational data, user management through the authenticated API; never direct credential/session access |
+| Principal | School-wide students, attendance, teachers, fees (read only), timetable and document review; no account credential access |
+| Class Teacher | Assigned homeroom student and attendance records only, no full collection read or financial/document-status changes; a missing class assignment grants no student data |
+| Accountant | Fees and fee-receipt documents, fee-mismatch escalations, reduced student fee-status projection; not full student or admission records |
+| Receptionist | Admission-form documents and reduced student directory projection; no fee ledger |
+| Other staff | Timetable/grades where allowed; remaining role-specific capabilities require future policy and fixture work |
+| Student / Parent / anonymous | No school-wide data access |
 
-- **AI Command Center**: A natural language chatbot available to all staff. Users can type commands like *"Show me absent teachers today"* or *"Send fee reminders to defaulters"* and the AI will execute the complex backend operations automatically.
-- **Smart OCR Document Processing**: Simply upload a photo of a handwritten Admission Form, ID card, or Bank Fee Receipt. The Gemini Vision API will instantly read the document, extract the structured data, and flag mismatches without any manual data entry.
-- **Automated Timetable Generation**: A powerful CSP (Constraint Satisfaction Problem) AI solver that can generate an entire school's weekly schedule instantly—guaranteeing zero room collisions, respecting teacher workload caps, and automatically assigning substitute teachers when someone is absent. (Generation restricted to Admins/Principals, viewing open to all).
-- **Predictive Student Radar & Smart Attendance**: The AI analyzes historical attendance and academic data to detect at-risk students, dropping grades, and negative behavioural patterns, allowing educators to intervene early.
+Restricted collections are read through a server-side scoped projection rather than pretending database rules filter an unrestricted list. Class Teacher attendance writes must refer to an existing student in the same homeroom. Login no longer exposes a public staff profile lookup. The bearer is held in tab memory, expires after one hour, and logout removes the server-side session. A password-reset account cannot use protected operations until reset and re-login.
 
-## 🌟 Comprehensive Feature List
+Some prototype UI modules still display actions that the conservative policy denies. A denied action remains denied; do not relax the backend to make a UI button work. Client-written activity logs are not a trusted audit trail. The original broad demo rules cannot be treated as proof of production-grade RBAC.
 
-RootShala is a monolithic ERP packed with features tailored for modern school administration. 
+## AI integrations and data handling
 
-### 1. Advanced Role-Based Access Control (RBAC)
-- **10+ Pre-configured Roles**: Including Super Admin, Principal, Vice Principal, Class Teacher, Subject Teacher, Accountant, Receptionist, IT Support, Librarian, Counselor, Student, and Parent.
-- **Granular Permissions**: Modules dynamically lock and unlock depending on the authenticated user's exact permissions.
-- **Data Scoping**: Teachers only see data for their specific homeroom class; financial data is strictly siloed to the Accountant and Admins.
+Gemini, OCR and TTS requests are disabled unless an administrator explicitly configures server-side keys and enables external AI. Do not upload real school data, documents, personal details or credentials. Provider outputs are suggestions and cannot automatically execute an action; the offline command handler explicitly reports that it performed no action. Google Workspace email and task synchronization are unavailable: inherited example inbox/contact fixtures were removed, no messages may be sent, and the task board is local only. Other modules remain prototype interfaces, not proof of a working integration, guaranteed timetable solution or message delivery.
 
-### 2. Core Administrative Operations
-- **Student Directory Management**: Maintain comprehensive profiles with academic, behavioural, and fee records.
-- **Staff & Teacher Management**: Track teacher workloads, subject expertise, and availability.
-- **Class & Subject Management**: Map which teachers are handling which subjects for every class grade.
+Cloud deployment is out of scope for this release. If an authorized operator later configures a separate Firebase project, set explicit server service account/database URL and matching Vite public Firebase configuration as shown in the example. Do not store secrets in Vite variables or source. Never point the local seed at a cloud project. Existing cloud users, publicly known demo passwords, tokens, rules and provider credentials must be reviewed separately; revoke any exposed credentials and validate access rules on a disposable instance before deployment.
 
-### 3. Financial & Fee Ledger
-- **Fee Collection & Tracking**: Real-time overview of paid vs. pending fees.
-- **Automated Defaulter Management**: AI tools to identify overdue payments and draft reminder notices.
-- **Fee Receipt Reconciliation**: Upload physical bank receipts and have the system cross-check them against expected ledger values automatically.
+## Verification
 
-### 4. Smart Attendance System
-- **Rapid Homeroom Marking**: Class teachers can mark daily attendance with a few clicks.
-- **Automated Parent Alerts**: The system can trigger automated SMS/Email notifications to parents of absent students.
-- **Chronic Absence Detection**: Analytics identify students with problematic attendance trends.
+From `RootShala/`:
 
-### 5. Document & Admissions Management
-- **Centralized Document Vault**: Securely store and verify student ID cards, previous transcripts, and admission forms.
-- **Automated OCR Parsing**: Upload an image of a document, and the AI extracts the data and checks for anomalies instantly.
+- `npm run lint` — TypeScript type check.
+- `npm run build` — Vite application and Express server build.
+- `npm run test:offline` — local HTTP tests with all backend/provider settings removed. Checks health, anonymous staff enumeration, and that every protected API rejects unauthorized calls before a database or provider is contacted.
+- `npm run test:security` — optional Auth/Realtime Database emulator regression suite with synthetic records: credential/session isolation, homeroom restrictions, attendance consistency, fee/document boundaries, log edits, and session revocation. Requires explicit permission for emulator setup/download. **Emulator results have not been verified in this release environment.** The local run stopped at CLI setup because network access to Firebase's public configuration endpoint was not permitted.
 
-### 6. Dynamic Timetable & Scheduling
-- **Master Timetable Generation**: Generates conflict-free schedules across the entire school.
-- **Teacher Substitutions**: Automatically identifies available and qualified teachers to cover classes when a staff member calls in sick.
+Continuous integration runs type checking, offline API tests and the production build only. Older tests against the public demo, hardcoded credentials, and obsolete synthetic fixtures with realistic-looking contact details have been retired. Nothing in CI deploys Firebase rules, changes real data or enables a paid model call.
 
-### 7. Collaborative Task Board
-- **Cross-Department Tasks**: Assign tasks to different roles (e.g., "Principal assigning a discipline review to a Counselor").
-- **Real-time Status Tracking**: Monitor pending tasks directly from the main operations dashboard.
+## Technology
 
-### 8. Analytics & Reporting (Predictive Radar)
-- **Predictive Student Radar**: Highlights students who are falling behind academically or displaying concerning behavioral trends.
-- **Needs Attention Flags**: A centralized inbox for the Principal to approve high-stakes decisions (fee waivers, disciplinary actions).
-
-## 🛠️ Tech Stack
-
-- **Frontend**: [React 19](https://react.dev/) + [Vite](https://vitejs.dev/) + [TypeScript](https://www.typescriptlang.org/)
-- **Styling**: [Tailwind CSS](https://tailwindcss.com/)
-- **Backend/Database**: [Firebase Realtime Database](https://firebase.google.com/)
-- **AI Integration**: [Google Gemini API](https://ai.google.dev/) (@google/genai)
-- **State Management**: Custom React Hooks for seamless real-time Firebase synchronization.
-
-## 🚀 Getting Started
-
-### Prerequisites
-- [Node.js](https://nodejs.org/) (v20+ / v22.x recommended)
-- A Firebase Project (with Realtime Database & Authentication enabled)
-- A Google Gemini API Key
-
-### Installation
-
-1. **Clone the repository:**
-   ```bash
-   git clone https://github.com/VedrajSingh21/RootShala.git
-   cd RootShala/RootShala
-   ```
-
-2. **Install dependencies:**
-   ```bash
-   npm install
-   ```
-
-3. **Set up environment variables:**
-   Copy `.env.example` to `.env` inside `RootShala/` and fill in your keys:
-   ```env
-   GEMINI_API_KEY=your_gemini_api_key_here
-   GEMINI_API_KEY_2=your_optional_fallback_gemini_api_key
-   OCR_SPACE_API_KEY=your_ocr_space_api_key_here
-   FIREBASE_SERVICE_ACCOUNT_BASE64=your_base64_service_account_json
-   ```
-   *(Configure your client Firebase config in `src/lib/firebase.ts`)*
-
-4. **Run the development server:**
-   ```bash
-   npm run dev
-   ```
-
-5. **Populate Mock Database:**
-   Navigate to `/init-db` in your browser to populate the Firebase Realtime Database with initial mock data and the demo user accounts.
-
-## 🤝 Contributing
-Contributions, issues, and feature requests are welcome! Feel free to check the [issues page](https://github.com/VedrajSingh21/RootShala/issues).
-
----
-*Built for the future of education.*
+React / TypeScript, Vite, Express, Firebase Realtime Database and Firebase Auth, with optional server-side AI integrations.

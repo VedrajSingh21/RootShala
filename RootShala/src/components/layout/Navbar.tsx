@@ -1,3 +1,4 @@
+import { authFetch } from '../../lib/session';
 import React, { useState } from 'react';
 import { Role, CurrentUser } from '../../types';
 import { ref, update } from 'firebase/database';
@@ -131,9 +132,8 @@ export const Navbar: React.FC<NavbarProps> = ({
     const newName = window.prompt('Enter your new display name:', currentUser.name);
     if (newName && newName.trim() !== '' && newName.trim() !== currentUser.name) {
       try {
-        await update(ref(db, `users/${currentUser.id}`), {
-          name: newName.trim()
-        });
+        const res = await authFetch('/api/profile/name', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({name:newName.trim()}) });
+        if (!res.ok) throw new Error('Profile update failed');
         window.location.reload();
       } catch (e) {
         console.error('Failed to update name', e);

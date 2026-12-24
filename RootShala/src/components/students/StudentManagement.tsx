@@ -81,7 +81,7 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
     const matchesSearch =
       s.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       s.rollNo.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      s.parentName.toLowerCase().includes(searchTerm.toLowerCase());
+      (s.parentName || "").toLowerCase().includes(searchTerm.toLowerCase());
 
     const matchesClass = selectedGrade === 'ALL' || s.grade === selectedGrade;
     const matchesFee = selectedFeeStatus === 'ALL' || s.feeStatus === selectedFeeStatus;
@@ -100,8 +100,8 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
       grade: formData.grade,
       section: formData.section,
       parentName: formData.parentName || 'Parent Name',
-      parentPhone: formData.parentPhone || '+91 99000 00000',
-      parentEmail: formData.parentEmail || 'parent@example.com',
+      parentPhone: formData.parentPhone || '',
+      parentEmail: formData.parentEmail || 'parent@example.invalid',
       feeStatus: formData.paidFees >= formData.totalFees ? 'PAID' : 'PARTIAL',
       documentsStatus: 'VERIFIED'
     };
@@ -270,7 +270,7 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
                           : 'bg-red-50 text-red-700 border border-red-200'
                       }`}
                     >
-                      {s.feeStatus}
+                      {s.feeStatus || "Not available"}
                     </span>
                   </td>
 
@@ -282,7 +282,7 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
                           : 'bg-emerald-50 text-emerald-700'
                       }`}
                     >
-                      {s.documentsStatus}
+                      {s.documentsStatus || "Not available"}
                     </span>
                   </td>
 
@@ -547,7 +547,7 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
                     value={formData.parentPhone}
                     onChange={(e) => setFormData({ ...formData, parentPhone: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200"
-                    placeholder="+91 98765 00000"
+                    placeholder="Synthetic phone omitted"
                   />
                 </div>
                 <div>
@@ -557,7 +557,7 @@ export const StudentManagement: React.FC<StudentManagementProps> = ({
                     value={formData.parentEmail}
                     onChange={(e) => setFormData({ ...formData, parentEmail: e.target.value })}
                     className="w-full px-3 py-2 rounded-lg bg-slate-50 border border-slate-200"
-                    placeholder="email@example.com"
+                    placeholder="email@example.invalid"
                   />
                 </div>
               </div>

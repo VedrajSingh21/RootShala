@@ -1,3 +1,4 @@
+import { authFetch } from '../../lib/session';
 import React, { useState, useRef, useEffect } from 'react';
 import {
   Bot,
@@ -105,7 +106,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
   const playAudio = async (text: string, msgId: string) => {
     try {
       setIsSpeakingId(msgId);
-      const res = await fetch('/api/tts', {
+      const res = await authFetch('/api/tts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ text })
@@ -154,7 +155,7 @@ export const AICommandCenter: React.FC<AICommandCenterProps> = ({
     setIsLoading(true);
 
     try {
-      const res = await fetch('/api/ai/command', {
+      const res = await authFetch('/api/ai/command', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ prompt: textToSubmit, role: currentRole })

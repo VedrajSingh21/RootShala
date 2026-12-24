@@ -1,3 +1,4 @@
+import { authFetch } from '../../lib/session';
 import React, { useState } from 'react';
 import {
   Upload,
@@ -51,7 +52,7 @@ export const AIDocumentCenter: React.FC<AIDocumentCenterProps> = ({
       reader.onload = async () => {
         try {
           const base64 = reader.result as string;
-          const res = await fetch('/api/documents/extract', {
+          const res = await authFetch('/api/documents/extract', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({

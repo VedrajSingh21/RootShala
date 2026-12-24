@@ -29,6 +29,7 @@ export interface CurrentUser {
   createdAt?: string;
   updatedAt?: string;
   mustResetPassword?: boolean;
+  class_id?: string | null;
 }
 
 export type Severity = 'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW';

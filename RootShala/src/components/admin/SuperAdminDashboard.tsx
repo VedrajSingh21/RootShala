@@ -1,3 +1,4 @@
+import { authFetch } from '../../lib/session';
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, UserPlus, Users, Key, AlertCircle } from 'lucide-react';
 import { ref, get, set, child } from 'firebase/database';
@@ -13,6 +14,7 @@ export const SuperAdminDashboard: React.FC = () => {
   // Form State
   const [newStaffId, setNewStaffId] = useState('');
   const [newName, setNewName] = useState('');
+  const [classId, setClassId] = useState('');
   const [newRole, setNewRole] = useState<Role>('Class Teacher' as Role);
   const [newPassword, setNewPassword] = useState('');
   const [feedback, setFeedback] = useState({ type: '', message: '' });
@@ -20,12 +22,7 @@ export const SuperAdminDashboard: React.FC = () => {
 
   const fetchUsers = async () => {
     try {
-      const sessionToken = localStorage.getItem('sessionToken') || '';
-      const response = await fetch('/api/users', {
-        headers: {
-          'Authorization': `Bearer ${sessionToken}`
-        }
-      });
+      const response = await authFetch('/api/users');
       if (response.ok) {
         const usersData = await response.json();
         setUsers(usersData);
@@ -52,19 +49,18 @@ export const SuperAdminDashboard: React.FC = () => {
     }
 
     try {
-      const sessionToken = localStorage.getItem('sessionToken');
-      const response = await fetch('/api/auth/register', {
+      const response = await authFetch('/api/auth/register', {
         method: 'POST',
         headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${sessionToken}`
+          'Content-Type': 'application/json'
         },
         body: JSON.stringify({
           staffId: newStaffId,
           name: newName,
           role: newRole,
+          class_id: classId,
           password: newPassword,
-          email: `${newStaffId.toLowerCase()}@rootshala.com`
+          email: `${newStaffId.toLowerCase()}@example.invalid`
         })
       });
 
@@ -143,8 +139,9 @@ export const SuperAdminDashboard: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Temporary Password</label>
-              <input type="text" value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="e.g. temp123" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
+              {newRole === 'Class Teacher' && <label className="block mb-2">Homeroom (e.g. Class 10-A)<input className="border rounded w-full" value={classId} onChange={e => setClassId(e.target.value)} required /></label>}
+              <label className="block text-xs font-bold text-slate-700 uppercase mb-1">Temporary Password (min 10 characters)</label>
+              <input type="password" minLength={10} value={newPassword} onChange={e => setNewPassword(e.target.value)} placeholder="e.g. temp123" className="w-full border border-slate-300 rounded-xl px-3 py-2 text-sm focus:ring-2 focus:ring-emerald-500 outline-none" />
             </div>
 
             <div className="pt-2">
